@@ -32,11 +32,11 @@ pub enum RenderError {
 impl std::fmt::Display for RenderError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            RenderError::Missing => write!(f, "файл не найден"),
-            RenderError::Unavailable(e) => write!(f, "не открывается: {e}"),
-            RenderError::Broken(e) => write!(f, "не декодируется: {e}"),
-            RenderError::TooLarge { width, height } => write!(f, "слишком большая картинка {width}×{height}"),
-            RenderError::Output(e) => write!(f, "не записался результат: {e}"),
+            RenderError::Missing => write!(f, "file not found"),
+            RenderError::Unavailable(e) => write!(f, "cannot be opened: {e}"),
+            RenderError::Broken(e) => write!(f, "cannot be decoded: {e}"),
+            RenderError::TooLarge { width, height } => write!(f, "picture too large {width}×{height}"),
+            RenderError::Output(e) => write!(f, "result not written: {e}"),
         }
     }
 }
@@ -193,7 +193,7 @@ impl Wic {
         let (mut fw, mut fh) = (0u32, 0u32);
         unsafe { frame.GetSize(&mut fw, &mut fh) }.map_err(|e| RenderError::Broken(e.message()))?;
         if fw == 0 || fh == 0 {
-            return Err(RenderError::Broken("нулевой размер".into()));
+            return Err(RenderError::Broken("zero size".into()));
         }
         let orientation = unsafe { exif_orientation(&frame) };
         let swapped = (5..=8).contains(&orientation);
@@ -302,7 +302,7 @@ impl Wic {
         let mut frame: Option<IWICBitmapFrameEncode> = None;
         let mut bag: Option<IPropertyBag2> = None;
         unsafe { encoder.CreateNewFrame(&mut frame, &mut bag) }.map_err(err)?;
-        let frame = frame.ok_or_else(|| RenderError::Output("кодировщик не создал кадр".into()))?;
+        let frame = frame.ok_or_else(|| RenderError::Output("encoder created no frame".into()))?;
         if let Some(bag) = &bag {
             let mut name: Vec<u16> = "ImageQuality".encode_utf16().chain(Some(0)).collect();
             let prop = PROPBAG2 { pstrName: PWSTR(name.as_mut_ptr()), ..Default::default() };
@@ -465,7 +465,7 @@ mod tests {
             std::fs::write(&p, with_orientation(&jpg, o)).unwrap();
             wic.render(&p, tw, th, &out, &OPTS).unwrap();
             let got: Vec<u32> = quarters(&wic, &out, tw, th).iter().map(|v| (v + 40) / 80).collect();
-            assert_eq!(got, want.to_vec(), "ориентация {o}");
+            assert_eq!(got, want.to_vec(), "orientation {o}");
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

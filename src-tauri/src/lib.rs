@@ -13,6 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWin
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_notification::NotificationExt;
 use wpm_core::engine::{Command, Event, Lists, MonitorStatus, PauseKind, Status};
+use wpm_core::i18n::{self, Lang, tr};
 use wpm_core::scanner::ProgressSnapshot;
 use wpm_core::settings::FieldError;
 use wpm_core::{Engine, Settings, Target};
@@ -36,6 +37,7 @@ struct TrayItems {
     favorites: HashMap<String, CheckMenuItem<Wry>>,
     /// Monitor and its size: when the set changes, the menu is rebuilt.
     monitors: Vec<(String, u32, u32)>,
+    lang: Lang,
 }
 
 type Tray = Mutex<TrayItems>;
@@ -57,17 +59,19 @@ fn change_settings(app: &AppHandle, patch: &Value) -> Result<Settings, Vec<Field
     let st = app.state::<AppState>();
     let mut current = st.settings.lock().unwrap();
     let next = current.patched(patch)?;
-    let hotkeys_changed = next.hotkeys != current.hotkeys;
+    // Reasons for failed hotkeys are stored as text, so a new language needs them registered again
+    let hotkeys_changed = next.hotkeys != current.hotkeys || next.language != current.language;
     if next.autostart != current.autostart {
         apply_autostart(app, next.autostart)
-            .map_err(|e| vec![FieldError { field: "autostart".into(), message: format!("Windows не дала изменить автозапуск: {e}") }])?;
+            .map_err(|e| vec![FieldError { field: "autostart".into(), message: format!("{}: {e}", tr("Windows не дала изменить автозапуск", "Windows did not allow changing autostart")) }])?;
     }
     if let Err(e) = next.save() {
-        tracing::error!("settings.json не записан: {e}");
-        return Err(vec![FieldError { field: String::new(), message: format!("не удалось сохранить настройки: {e}") }]);
+        tracing::error!("settings.json was not written: {e}");
+        return Err(vec![FieldError { field: String::new(), message: format!("{}: {e}", tr("не удалось сохранить настройки", "settings could not be saved")) }]);
     }
     *current = next.clone();
     drop(current);
+    i18n::set(&next.language);
     st.engine.send(Command::Settings(next.clone()));
     if hotkeys_changed {
         hotkeys::apply(app, &next.hotkeys);
@@ -87,11 +91,11 @@ fn apply_autostart(app: &AppHandle, on: bool) -> Result<(), String> {
     let result = if on { al.enable() } else { al.disable() };
     match result {
         Ok(()) => {
-            tracing::info!("автозапуск {}", if on { "включён" } else { "выключен" });
+            tracing::info!("autostart {}", if on { "on" } else { "off" });
             Ok(())
         }
         Err(e) => {
-            tracing::error!("автозапуск не изменился: {e}");
+            tracing::error!("autostart did not change: {e}");
             Err(e.to_string())
         }
     }
@@ -104,7 +108,7 @@ async fn get_status(app: State<'_, AppState>) -> Result<Status, String> {
     tauri::async_runtime::spawn_blocking(move || engine.status())
         .await
         .map_err(|e| e.to_string())?
-        .ok_or_else(|| "ядро не отвечает".to_string())
+        .ok_or_else(|| tr("ядро не отвечает", "the core is not responding").to_string())
 }
 
 #[tauri::command]
@@ -134,7 +138,7 @@ async fn get_lists(app: State<'_, AppState>) -> Result<Lists, String> {
     tauri::async_runtime::spawn_blocking(move || engine.lists())
         .await
         .map_err(|e| e.to_string())?
-        .ok_or_else(|| "ядро не отвечает".to_string())
+        .ok_or_else(|| tr("ядро не отвечает", "the core is not responding").to_string())
 }
 
 #[tauri::command]
@@ -174,7 +178,7 @@ fn pause(app: State<'_, AppState>, duration: String) -> Result<(), String> {
     let kind = match duration.as_str() {
         "hour" => PauseKind::Hour,
         "restart" => PauseKind::UntilRestart,
-        other => return Err(format!("неизвестная пауза: {other}")),
+        other => return Err(format!("unknown pause: {other}")),
     };
     app.engine.send(Command::Pause(kind));
     Ok(())
@@ -206,7 +210,7 @@ fn open_window(app: &AppHandle) {
         .center()
         .build();
     if let Err(e) = built {
-        tracing::error!("окно настроек не открылось: {e}");
+        tracing::error!("settings window did not open: {e}");
     }
 }
 
@@ -220,13 +224,13 @@ fn tooltip_for_status(s: &Status) -> String {
         scanning_text(p)
     } else if s.paused {
         match s.paused_until_ms {
-            Some(t) => format!("Пауза до {}", local_hm(t)),
-            None => "Пауза до перезапуска".into(),
+            Some(t) => format!("{} {}", tr("Пауза до", "Paused until"), local_hm(t)),
+            None => tr("Пауза до перезапуска", "Paused until restart").into(),
         }
     } else if s.files == 0 {
-        "Нет картинок: добавьте папку в настройках".into()
+        tr("Нет картинок: добавьте папку в настройках", "No pictures: add a folder in the settings").into()
     } else {
-        "Работает".into()
+        tr("Работает", "Running").into()
     };
     let mut text = format!("WallpaperManager: {state}");
     if let Some(w) = &s.warning {
@@ -237,7 +241,11 @@ fn tooltip_for_status(s: &Status) -> String {
 }
 
 fn scanning_text(p: &ProgressSnapshot) -> String {
-    format!("Сканирование: {} файлов", group_digits(p.files))
+    let n = group_digits(p.files);
+    match i18n::lang() {
+        Lang::Ru => format!("Сканирование: {n} файлов"),
+        Lang::En => format!("Scanning: {n} files"),
+    }
 }
 
 fn group_digits(n: u64) -> String {
@@ -245,7 +253,7 @@ fn group_digits(n: u64) -> String {
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
         if i > 0 && (s.len() - i) % 3 == 0 {
-            out.push('\u{a0}');
+            out.push(if i18n::lang() == Lang::Ru { '\u{a0}' } else { ',' });
         }
         out.push(c);
     }
@@ -270,7 +278,7 @@ fn on_event(app: &AppHandle, ev: Event) {
         Event::Warning(m) => tracing::warn!("{m}"),
         Event::Notice(m) => {
             if let Err(e) = app.notification().builder().title("WallpaperManager").body(m).show() {
-                tracing::warn!("уведомление не показано: {e}");
+                tracing::warn!("notification was not shown: {e}");
             }
             return;
         }
@@ -282,46 +290,51 @@ fn on_event(app: &AppHandle, ev: Event) {
         Event::Warning(m) | Event::Notice(m) => w.emit("warning", m),
     };
     if let Err(e) = sent {
-        tracing::debug!("событие не отправлено в окно: {e}");
+        tracing::debug!("event was not sent to the window: {e}");
     }
 }
 
 /// Builds the tray menu. Each monitor has a submenu, numbered as in the settings window.
 fn build_menu(app: &AppHandle, autostart_on: bool, monitors: &[MonitorStatus]) -> tauri::Result<(Menu<Wry>, TrayItems)> {
-    let autostart = CheckMenuItem::with_id(app, "autostart", "Запускать вместе с Windows", true, autostart_on, None::<&str>)?;
+    let autostart = CheckMenuItem::with_id(app, "autostart", tr("Запускать вместе с Windows", "Start with Windows"), true, autostart_on, None::<&str>)?;
     let mut favorites = HashMap::new();
     let mut submenus = Vec::new();
     for (i, m) in monitors.iter().enumerate() {
         let id = &m.monitor.id;
         let item = |action: &str, text: &str| MenuItem::with_id(app, format!("{action}|{id}"), text, true, None::<&str>);
-        let liked = CheckMenuItem::with_id(app, format!("favorite|{id}"), "В избранном", true, m.favorite, None::<&str>)?;
+        let liked = CheckMenuItem::with_id(app, format!("favorite|{id}"), tr("В избранном", "In favorites"), true, m.favorite, None::<&str>)?;
         submenus.push(Submenu::with_items(
             app,
-            format!("Монитор {} ({}×{})", i + 1, m.monitor.width, m.monitor.height),
+            format!("{} {} ({}×{})", tr("Монитор", "Monitor"), i + 1, m.monitor.width, m.monitor.height),
             true,
-            &[&item("next", "Следующая")?, &item("prev", "Предыдущая")?, &liked, &item("blacklist", "Больше не показывать")?],
+            &[
+                &item("next", tr("Следующая", "Next"))?,
+                &item("prev", tr("Предыдущая", "Previous"))?,
+                &liked,
+                &item("blacklist", tr("Больше не показывать", "Do not show again"))?,
+            ],
         )?);
         favorites.insert(id.clone(), liked);
     }
     let menu = Menu::with_items(
         app,
         &[
-            &MenuItem::with_id(app, "next", "Следующая", true, None::<&str>)?,
+            &MenuItem::with_id(app, "next", tr("Следующая", "Next"), true, None::<&str>)?,
             &Submenu::with_items(
                 app,
-                "Пауза",
+                tr("Пауза", "Pause"),
                 true,
                 &[
-                    &MenuItem::with_id(app, "pause_hour", "На 1 час", true, None::<&str>)?,
-                    &MenuItem::with_id(app, "pause_restart", "До перезапуска", true, None::<&str>)?,
-                    &MenuItem::with_id(app, "resume", "Снять паузу", true, None::<&str>)?,
+                    &MenuItem::with_id(app, "pause_hour", tr("На 1 час", "For 1 hour"), true, None::<&str>)?,
+                    &MenuItem::with_id(app, "pause_restart", tr("До перезапуска", "Until restart"), true, None::<&str>)?,
+                    &MenuItem::with_id(app, "resume", tr("Снять паузу", "Resume"), true, None::<&str>)?,
                 ],
             )?,
-            &MenuItem::with_id(app, "rescan", "Пересканировать", true, None::<&str>)?,
+            &MenuItem::with_id(app, "rescan", tr("Пересканировать", "Rescan"), true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &autostart,
-            &MenuItem::with_id(app, "settings", "Настройки…", true, None::<&str>)?,
-            &MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?,
+            &MenuItem::with_id(app, "settings", tr("Настройки…", "Settings…"), true, None::<&str>)?,
+            &MenuItem::with_id(app, "quit", tr("Выход", "Exit"), true, None::<&str>)?,
         ],
     )?;
     for (i, s) in submenus.iter().enumerate() {
@@ -329,7 +342,7 @@ fn build_menu(app: &AppHandle, autostart_on: bool, monitors: &[MonitorStatus]) -
         menu.insert(s, i + 1)?;
     }
     let shape = monitors.iter().map(|m| (m.monitor.id.clone(), m.monitor.width, m.monitor.height)).collect();
-    Ok((menu, TrayItems { autostart, favorites, monitors: shape }))
+    Ok((menu, TrayItems { autostart, favorites, monitors: shape, lang: i18n::lang() }))
 }
 
 /// Brings the tray menu in line with the core. Called from the core thread, but the main thread
@@ -340,7 +353,8 @@ fn refresh_tray(app: &AppHandle, s: &Status) {
     let _ = app.run_on_main_thread(move || {
         let (Some(tray), Some(state)) = (handle.try_state::<Tray>(), handle.try_state::<AppState>()) else { return };
         let mut items = tray.lock().unwrap();
-        let same = items.monitors.len() == monitors.len()
+        let same = items.lang == i18n::lang()
+            && items.monitors.len() == monitors.len()
             && items.monitors.iter().zip(&monitors).all(|(a, m)| (&a.0, a.1, a.2) == (&m.monitor.id, m.monitor.width, m.monitor.height));
         if same {
             for m in &monitors {
@@ -358,7 +372,7 @@ fn refresh_tray(app: &AppHandle, s: &Status) {
                 }
                 *items = new_items;
             }
-            Err(e) => tracing::error!("меню трея не собралось: {e}"),
+            Err(e) => tracing::error!("tray menu was not built: {e}"),
         }
     });
 }
@@ -367,7 +381,7 @@ fn build_tray(app: &AppHandle, autostart_on: bool) -> tauri::Result<()> {
     let (menu, items) = build_menu(app, autostart_on, &[])?;
     app.manage::<Tray>(Mutex::new(items));
     let mut builder = TrayIconBuilder::with_id(TRAY)
-        .tooltip("WallpaperManager: запуск")
+        .tooltip(format!("WallpaperManager: {}", tr("запуск", "starting")))
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, ev| {
@@ -425,7 +439,7 @@ fn build_tray(app: &AppHandle, autostart_on: bool) -> tauri::Result<()> {
 
 pub fn run() {
     logging::init();
-    tracing::info!("запуск, версия {}", env!("CARGO_PKG_VERSION"));
+    tracing::info!("start, version {}", env!("CARGO_PKG_VERSION"));
 
     let app = tauri::Builder::default()
         // A second copy activates the window of the first one and exits (section 14)
@@ -446,6 +460,7 @@ pub fn run() {
             app.asset_protocol_scope().allow_directory(wpm_core::paths::render_dir(), false)?;
 
             let settings = Settings::load();
+            i18n::set(&settings.language);
             // Windows startup is brought in line with the setting: the registry path gets updated if the
             // program was moved to another folder
             if settings.autostart || app.autolaunch().is_enabled().unwrap_or(false) {
@@ -463,7 +478,7 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("приложение Tauri не собралось");
+        .expect("Tauri app was not built");
 
     app.run(|app, ev| match ev {
         // Closing the window does not end the program: it stays in the tray. Exit is only in the menu.
@@ -472,7 +487,7 @@ pub fn run() {
             if let Some(st) = app.try_state::<AppState>() {
                 st.engine.quit();
             }
-            tracing::info!("выход");
+            tracing::info!("exit");
         }
         _ => {}
     });

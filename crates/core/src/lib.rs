@@ -2,6 +2,7 @@
 //! setting wallpapers, and the `engine` thread that runs it all. Does not depend on Tauri.
 
 pub mod engine;
+pub mod i18n;
 pub mod index;
 pub mod lists;
 pub mod paths;

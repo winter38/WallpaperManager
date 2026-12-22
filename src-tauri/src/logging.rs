@@ -76,14 +76,14 @@ pub fn init() {
         .with_timer(LocalTime)
         .with_max_level(tracing::Level::INFO)
         .init();
-    std::panic::set_hook(Box::new(|info| tracing::error!("паника: {info}")));
+    std::panic::set_hook(Box::new(|info| tracing::error!("panic: {info}")));
 
     let data = wpm_core::paths::data_dir_info();
-    tracing::info!("данные: {}", data.dir.display());
+    tracing::info!("data: {}", data.dir.display());
     if data.fallback {
-        tracing::warn!("в папку программы писать нельзя, данные лежат в запасной папке");
+        tracing::warn!("the program folder is not writable, data is in the fallback folder");
     }
     if let Some(old) = &data.migrated_from {
-        tracing::info!("настройки, состояние и индекс перенесены из {}", old.display());
+        tracing::info!("settings, state and index copied from {}", old.display());
     }
 }

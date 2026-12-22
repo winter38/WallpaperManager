@@ -65,7 +65,7 @@ impl State {
     }
 
     pub fn save(&self) -> std::io::Result<()> {
-        let text = serde_json::to_string_pretty(self).expect("состояние сериализуется");
+        let text = serde_json::to_string_pretty(self).expect("state serializes");
         crate::paths::write_atomic(&State::path(), text.as_bytes())
     }
 }
@@ -85,7 +85,7 @@ mod tests {
         assert_eq!(h.at(HISTORY_MAX - 1).unwrap(), "10");
         assert_eq!(h.at(HISTORY_MAX), None);
         h.back = 5;
-        h.push("новая".into());
-        assert_eq!((h.back, h.at(0).unwrap().as_str()), (0, "новая"));
+        h.push("new".into());
+        assert_eq!((h.back, h.at(0).unwrap().as_str()), (0, "new"));
     }
 }

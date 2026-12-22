@@ -102,7 +102,7 @@ pub fn scan(cfg: &ScanConfig, progress: &Progress) -> ScanResult {
             let _ = SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
         })
         .build()
-        .expect("пул потоков обхода");
+        .expect("scan thread pool");
 
     let sources = dedupe_sources(&cfg.sources);
     let mut builder = IndexBuilder::default();
@@ -112,7 +112,7 @@ pub fn scan(cfg: &ScanConfig, progress: &Progress) -> ScanResult {
             break;
         }
         let Some(root_mtime) = dir_mtime(&src.path) else {
-            tracing::warn!("источник недоступен: {}", src.path.display());
+            tracing::warn!("source unavailable: {}", src.path.display());
             unavailable.push(src.path.clone());
             continue;
         };
@@ -190,7 +190,7 @@ fn scan_dir(cfg: &ScanConfig, progress: &Progress, path: &Path, name: Vec<u8>, m
             visit_entry(cfg, &data, path, &mut files, &mut subdirs);
             if let Err(e) = unsafe { FindNextFileW(handle, &mut data) } {
                 if e.code() != ERROR_NO_MORE_FILES.to_hresult() {
-                    tracing::debug!("чтение папки прервано: {}: {e}", path.display());
+                    tracing::debug!("folder read interrupted: {}: {e}", path.display());
                 }
                 break;
             }
@@ -199,7 +199,7 @@ fn scan_dir(cfg: &ScanConfig, progress: &Progress, path: &Path, name: Vec<u8>, m
             let _ = FindClose(handle);
         }
     } else if let Err(e) = handle {
-        tracing::debug!("папка не открылась: {}: {e}", path.display());
+        tracing::debug!("folder did not open: {}: {e}", path.display());
     }
     progress.files.fetch_add(files.len() as u64, Ordering::Relaxed);
 

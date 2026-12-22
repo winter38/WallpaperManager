@@ -4,7 +4,7 @@ A Windows tray app that changes the desktop wallpaper, picking random pictures f
 
 ![Monitors and schedule tab](docs/monitors.png)
 
-The interface is currently in Russian only.
+The interface is in English and Russian. Switch the language on the Behavior tab.
 
 ## Why
 
@@ -26,7 +26,7 @@ I wanted a wallpaper changer for a collection of more than a million pictures th
 
 ## Hotkeys
 
-They act on the monitor under the mouse cursor. You can change them or turn them off on the "Поведение" (Behavior) tab.
+They act on the monitor under the mouse cursor. You can change them or turn them off on the Behavior tab.
 
 | Shortcut | Action |
 |---|---|

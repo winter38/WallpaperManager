@@ -226,9 +226,9 @@ pub enum IndexError {
 impl std::fmt::Display for IndexError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            IndexError::Missing => write!(f, "индекса нет"),
-            IndexError::Io(e) => write!(f, "ошибка чтения индекса: {e}"),
-            IndexError::Invalid(why) => write!(f, "индекс повреждён: {why}"),
+            IndexError::Missing => write!(f, "no index"),
+            IndexError::Io(e) => write!(f, "index read error: {e}"),
+            IndexError::Invalid(why) => write!(f, "index is damaged: {why}"),
         }
     }
 }
@@ -256,16 +256,16 @@ impl Index {
         };
         let len = file.metadata().map_err(IndexError::Io)?.len() as usize;
         if len < HEADER {
-            return Err(IndexError::Invalid("файл короче заголовка".into()));
+            return Err(IndexError::Invalid("file is shorter than the header".into()));
         }
         // SAFETY: only this process opens the file for reading and writing; no outside changes are expected.
         let map = unsafe { MmapMut::map_mut(&file) }.map_err(IndexError::Io)?;
         if &map[0..8] != MAGIC {
-            return Err(IndexError::Invalid("не та магическая строка".into()));
+            return Err(IndexError::Invalid("wrong magic string".into()));
         }
         let version = get32(&map, 8);
         if version != VERSION {
-            return Err(IndexError::Invalid(format!("версия {version}, ожидается {VERSION}")));
+            return Err(IndexError::Invalid(format!("version {version}, expected {VERSION}")));
         }
         let folders = get32(&map, 12);
         let files = get32(&map, 16);
@@ -280,11 +280,11 @@ impl Index {
             && files_off + files as usize * FILE_SIZE <= strings_off
             && strings_off <= len;
         if !ok {
-            return Err(IndexError::Invalid("таблицы не помещаются в файл".into()));
+            return Err(IndexError::Invalid("tables do not fit into the file".into()));
         }
         let crc = body_crc(&map, files_off, files as usize);
         if crc != get32(&map, 56) {
-            return Err(IndexError::Invalid("не совпала контрольная сумма".into()));
+            return Err(IndexError::Invalid("checksum mismatch".into()));
         }
         Ok(Index { map, _file: file, folders, files, sources, sources_off, folders_off, files_off, strings_off, dirty: false })
     }

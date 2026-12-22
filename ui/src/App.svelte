@@ -7,8 +7,10 @@
     import Behavior from './Behavior.svelte';
     import Favorites from './Favorites.svelte';
     import { hm, countdown, num } from './format';
+    import { i18n } from './i18n.svelte';
     import type { FieldError, FieldErrors, ProgressSnapshot, Settings, SettingsPatch, Status } from './types';
 
+    let t = $derived(i18n.t);
     let tab = $state<'sources' | 'monitors' | 'favorites' | 'behavior'>('sources');
     let settings = $state<Settings | null>(null);
     let status = $state<Status | null>(null);
@@ -21,6 +23,12 @@
     // Changes with every status: the window uses it to reload wallpaper previews
     let stamp = $state(Date.now());
 
+    function setSettings(s: Settings) {
+        settings = s;
+        i18n.lang = s.language;
+        document.documentElement.lang = s.language;
+    }
+
     function setStatus(s: Status) {
         status = s;
         loadError = '';
@@ -32,7 +40,7 @@
     async function patch(obj: SettingsPatch): Promise<boolean> {
         const keys = Object.keys(obj);
         try {
-            settings = await invoke<Settings>('update_settings', { patch: obj });
+            setSettings(await invoke<Settings>('update_settings', { patch: obj }));
             const next = { ...errors };
             for (const k of Object.keys(next)) {
                 if (keys.some((key) => k === key || k.startsWith(key + '.'))) delete next[k];
@@ -65,7 +73,7 @@
     onMount(() => {
         const offs: (() => void)[] = [];
         (async () => {
-            settings = await invoke<Settings>('get_settings');
+            setSettings(await invoke<Settings>('get_settings'));
             await refresh();
             offs.push(await listen<Status>('status_changed', (e) => setStatus(e.payload)));
             offs.push(
@@ -74,7 +82,7 @@
                 }),
             );
             // Settings changed outside the window, for example autostart from the tray menu
-            offs.push(await listen<Settings>('settings_changed', (e) => (settings = e.payload)));
+            offs.push(await listen<Settings>('settings_changed', (e) => setSettings(e.payload)));
         })().catch((e) => (loadError = String(e)));
         // The countdown to the next change updates once a second, only while the window is open
         const timer = setInterval(() => (now = Date.now()), 1000);
@@ -86,11 +94,11 @@
 
     let stateText = $derived.by(() => {
         if (!status) return '';
-        if (status.scanning) return `Сканирование: ${num(status.scanning.files)} файлов`;
-        if (status.paused) return status.paused_until_ms ? `Пауза до ${hm(status.paused_until_ms)}` : 'Пауза до перезапуска';
-        if (!status.files) return 'Нет картинок';
-        if (status.next_change_ms) return `Следующая смена через ${countdown(status.next_change_ms, now)}`;
-        return 'Работает';
+        if (status.scanning) return t.scanning(num(status.scanning.files));
+        if (status.paused) return status.paused_until_ms ? t.pausedUntil(hm(status.paused_until_ms)) : t.pausedUntilRestart;
+        if (!status.files) return t.noPictures;
+        if (status.next_change_ms) return t.nextChangeIn(countdown(status.next_change_ms, now));
+        return t.running;
     });
 </script>
 
@@ -101,31 +109,31 @@
             <span class="muted">{stateText}</span>
         </div>
         <div class="row">
-            <button class="primary" onclick={nextAll} disabled={!status?.files}>Следующая</button>
+            <button class="primary" onclick={nextAll} disabled={!status?.files}>{t.next}</button>
             {#if status?.paused}
-                <button onclick={resume}>Снять паузу</button>
+                <button onclick={resume}>{t.resume}</button>
             {:else}
-                <button onclick={() => pause('hour')}>Пауза на час</button>
-                <button onclick={() => pause('restart')}>Пауза до перезапуска</button>
+                <button onclick={() => pause('hour')}>{t.pauseHour}</button>
+                <button onclick={() => pause('restart')}>{t.pauseRestart}</button>
             {/if}
         </div>
     </header>
 
     <nav>
-        <button class:active={tab === 'sources'} onclick={() => (tab = 'sources')}>Источники</button>
-        <button class:active={tab === 'monitors'} onclick={() => (tab = 'monitors')}>Мониторы и расписание</button>
-        <button class:active={tab === 'favorites'} onclick={() => (tab = 'favorites')}>Избранное</button>
-        <button class:active={tab === 'behavior'} onclick={() => (tab = 'behavior')}>Поведение</button>
+        <button class:active={tab === 'sources'} onclick={() => (tab = 'sources')}>{t.tabSources}</button>
+        <button class:active={tab === 'monitors'} onclick={() => (tab = 'monitors')}>{t.tabMonitors}</button>
+        <button class:active={tab === 'favorites'} onclick={() => (tab = 'favorites')}>{t.tabFavorites}</button>
+        <button class:active={tab === 'behavior'} onclick={() => (tab = 'behavior')}>{t.tabBehavior}</button>
     </nav>
 
     <main>
         {#if loadError}
-            <div class="warn">Ядро не отвечает: {loadError}</div>
+            <div class="warn">{t.coreSilent} {loadError}</div>
         {/if}
         {#if status?.warning && status.warning !== hiddenWarning}
             <div class="warn">
                 {status.warning}
-                <button class="link" onclick={() => (hiddenWarning = status?.warning ?? '')}>скрыть</button>
+                <button class="link" onclick={() => (hiddenWarning = status?.warning ?? '')}>{t.hide}</button>
             </div>
         {/if}
 
@@ -140,7 +148,7 @@
                 <Behavior {settings} {errors} {patch} />
             {/if}
         {:else if !loadError}
-            <p class="muted">Загрузка…</p>
+            <p class="muted">{t.loading}</p>
         {/if}
     </main>
 </div>

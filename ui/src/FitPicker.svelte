@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { i18n } from './i18n.svelte';
     import type { FitMode } from './types';
 
     // Fit mode picker: each icon shows how a 4:3 photo would sit on a 16:9 screen
@@ -8,10 +9,10 @@
     }
     let { value, onpick }: Props = $props();
 
+    let t = $derived(i18n.t);
+
     interface Fit {
         key: FitMode;
-        name: string;
-        text: string;
         later?: boolean;
     }
     interface Rect {
@@ -22,11 +23,11 @@
     }
 
     const FITS: Fit[] = [
-        { key: 'fill', name: 'Заполнить', text: 'Покрывает экран целиком, лишнее обрезается по центру.' },
-        { key: 'fit', name: 'По размеру', text: 'Картинка видна целиком и не выходит за экран, по краям поля цвета фона.' },
-        { key: 'stretch', name: 'Растянуть', text: 'Растягивается до размера экрана, пропорции не сохраняются.' },
-        { key: 'center', name: 'По центру', text: 'Исходный размер в центре экрана. Крупная картинка обрезается по краям.' },
-        { key: 'span', name: 'Расширение', text: 'Одна картинка на все мониторы.', later: true },
+        { key: 'fill' },
+        { key: 'fit' },
+        { key: 'stretch' },
+        { key: 'center' },
+        { key: 'span', later: true },
     ];
 
     // A 64×36 screen in an 80×58 frame: room above and below for the part cropped by "fill"
@@ -79,7 +80,7 @@
     </svg>
 {/snippet}
 
-<div class="grid" role="radiogroup" aria-label="Способ заполнения">
+<div class="grid" role="radiogroup" aria-label={t.fitMode}>
     {#each FITS as f (f.key)}
         <button
             type="button"
@@ -88,16 +89,16 @@
             class="tile"
             class:on={value === f.key}
             disabled={f.later}
-            title={f.text}
+            title={t.fits[f.key].text}
             onclick={() => onpick(f.key)}
         >
             {@render icon(f.key)}
-            <span class="name">{f.name}</span>
-            {#if f.later}<span class="muted tiny">позже</span>{/if}
+            <span class="name">{t.fits[f.key].name}</span>
+            {#if f.later}<span class="muted tiny">{t.later}</span>{/if}
         </button>
     {/each}
 </div>
-<span class="muted small">{selected.text}</span>
+<span class="muted small">{t.fits[selected.key].text}</span>
 
 <style>
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; margin-bottom: 6px; }

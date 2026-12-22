@@ -1,25 +1,30 @@
 // Formatting of numbers, times and paths for the settings window
 
-const nf = new Intl.NumberFormat('ru-RU');
+import { i18n } from './i18n.svelte';
 
-export const num = (n: number | null | undefined): string => nf.format(n ?? 0);
+const formats = { en: new Intl.NumberFormat('en-GB'), ru: new Intl.NumberFormat('ru-RU') };
+// en-GB: 24-hour time, as in the tray
+const locale = () => (i18n.lang === 'ru' ? 'ru-RU' : 'en-GB');
+
+export const num = (n: number | null | undefined): string => formats[i18n.lang].format(n ?? 0);
 
 export function hm(ms: number): string {
-    return new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    return new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 }
 
 export function dateTime(ms: number): string {
-    return new Date(ms).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return new Date(ms).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
-/** Duration from ms, in Russian: `850 мс`, `12,4 с`, `3 мин 05 с`. */
+/** Duration from ms: `850 ms`, `12.4 s`, `3 min 05 s`. */
 export function dur(ms: number): string {
-    if (ms < 1000) return `${Math.round(ms)} мс`;
+    const u = i18n.t.units;
+    if (ms < 1000) return `${Math.round(ms)} ${u.ms}`;
     const s = ms / 1000;
-    if (s < 60) return `${s.toFixed(1).replace('.', ',')} с`;
+    if (s < 60) return `${s.toFixed(1).replace('.', u.point)} ${u.s}`;
     const m = Math.floor(s / 60);
     const r = Math.round(s % 60);
-    return m < 60 ? `${m} мин ${String(r).padStart(2, '0')} с` : `${Math.floor(m / 60)} ч ${m % 60} мин`;
+    return m < 60 ? `${m} ${u.min} ${String(r).padStart(2, '0')} ${u.s}` : `${Math.floor(m / 60)} ${u.h} ${m % 60} ${u.min}`;
 }
 
 /** Countdown to a time in ms: "4:32" or "1:02:10". */

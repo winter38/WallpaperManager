@@ -5,6 +5,7 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_global_shortcut::{Builder, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use wpm_core::i18n::tr;
 use wpm_core::settings::Hotkeys;
 use wpm_core::{Command, Target};
 
@@ -52,9 +53,9 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<Wry> {
 
 /// Parses a shortcut. Without Ctrl, Alt or Win the key would stop working in every program.
 fn parse(text: &str) -> Result<Shortcut, String> {
-    let s: Shortcut = text.parse().map_err(|_| "сочетание не распознано".to_string())?;
+    let s: Shortcut = text.parse().map_err(|_| tr("сочетание не распознано", "shortcut not recognized").to_string())?;
     if !s.mods.intersects(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SUPER) {
-        return Err("нужна клавиша Ctrl, Alt или Win".into());
+        return Err(tr("нужна клавиша Ctrl, Alt или Win", "Ctrl, Alt or Win is needed").into());
     }
     Ok(s)
 }
@@ -78,11 +79,11 @@ pub fn apply(app: &AppHandle, keys: &Hotkeys) {
         }
         let result = parse(text).and_then(|s| {
             if active.iter().any(|(a, _)| *a == s) {
-                return Err("уже выбрано для другого действия".into());
+                return Err(tr("уже выбрано для другого действия", "already used for another action").into());
             }
             shortcuts.register(s).map(|()| s).map_err(|e| {
-                tracing::warn!("горячая клавиша {text} не включилась: {e}");
-                "занято другой программой".to_string()
+                tracing::warn!("hotkey {text} was not registered: {e}");
+                tr("занято другой программой", "used by another program").to_string()
             })
         });
         match result {

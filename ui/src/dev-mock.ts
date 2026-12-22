@@ -8,9 +8,9 @@ const settings: Settings = {
     sources: [
         { path: 'D:\\Photos', recursive: true, enabled: true },
         { path: 'E:\\Wallpapers\\4K', recursive: true, enabled: true },
-        { path: 'F:\\Архив', recursive: false, enabled: false },
+        { path: 'F:\\Archive', recursive: false, enabled: false },
     ],
-    exclude: ['thumbs', 'D:\\Photos\\Черновики'],
+    exclude: ['thumbs', 'D:\\Photos\\Drafts'],
     skip_hidden: true,
     follow_reparse_points: false,
     min_file_kb: 10,
@@ -41,12 +41,13 @@ const settings: Settings = {
     hotkeys: { next: 'Ctrl+Alt+Right', prev: 'Ctrl+Alt+Left', favorite: 'Ctrl+Alt+F', blacklist: 'Ctrl+Alt+B', reveal: '', pause: '' },
     autostart: false,
     tray_click: 'settings',
+    language: 'en',
 };
 
 const now = Date.now();
 const status: Status = {
     monitors: [
-        { id: 'mon-a', x: 0, y: 0, width: 2560, height: 1440, current: 'D:\\Photos\\2024\\Альпы\\IMG_4821.jpg', image: null, favorite: false, has_prev: true },
+        { id: 'mon-a', x: 0, y: 0, width: 2560, height: 1440, current: 'D:\\Photos\\2024\\Alps\\IMG_4821.jpg', image: null, favorite: false, has_prev: true },
         { id: 'mon-b', x: 2560, y: 180, width: 1920, height: 1080, current: 'E:\\Wallpapers\\4K\\aurora-borealis-norway.png', image: null, favorite: true, has_prev: false },
     ],
     paused: false,
@@ -67,7 +68,7 @@ const status: Status = {
     blacklisted: 1,
 };
 
-const lists: Lists = { favorites: ['E:\\Wallpapers\\4K\\aurora-borealis-norway.png'], blacklist: ['D:\\Photos\\2019\\скан договора.png'] };
+const lists: Lists = { favorites: ['E:\\Wallpapers\\4K\\aurora-borealis-norway.png'], blacklist: ['D:\\Photos\\2019\\scanned contract.png'] };
 
 function listsChanged() {
     status.favorites = lists.favorites.length;
@@ -78,10 +79,10 @@ function listsChanged() {
 
 function validate(s: Settings): FieldError[] {
     const errs: FieldError[] = [];
-    if (s.interval_sec < 10 || s.interval_sec > 86400) errs.push({ field: 'interval_sec', message: 'допустимо от 10 до 86400' });
-    if (s.jpeg_quality < 70 || s.jpeg_quality > 100) errs.push({ field: 'jpeg_quality', message: 'допустимо от 70 до 100' });
-    if (s.change_delay_sec < 0 || s.change_delay_sec > 60) errs.push({ field: 'change_delay_sec', message: 'допустимо от 0 до 60' });
-    if (s.min_file_kb < 0 || s.min_file_kb > 100000) errs.push({ field: 'min_file_kb', message: 'допустимо от 0 до 100000' });
+    if (s.interval_sec < 10 || s.interval_sec > 86400) errs.push({ field: 'interval_sec', message: 'allowed: 10–86400' });
+    if (s.jpeg_quality < 70 || s.jpeg_quality > 100) errs.push({ field: 'jpeg_quality', message: 'allowed: 70–100' });
+    if (s.change_delay_sec < 0 || s.change_delay_sec > 60) errs.push({ field: 'change_delay_sec', message: 'allowed: 0–60' });
+    if (s.min_file_kb < 0 || s.min_file_kb > 100000) errs.push({ field: 'min_file_kb', message: 'allowed: 0–100000' });
     return errs;
 }
 
@@ -89,7 +90,7 @@ function startScan() {
     let files = 0;
     const t = setInterval(() => {
         files += 23000;
-        status.scanning = { dirs: Math.round(files / 22), files, current: `D:\\Photos\\${2000 + (files % 25)}\\папка ${files % 97}` };
+        status.scanning = { dirs: Math.round(files / 22), files, current: `D:\\Photos\\${2000 + (files % 25)}\\folder ${files % 97}` };
         emit('scan_progress', status.scanning);
         if (files > 400000) {
             clearInterval(t);
@@ -142,7 +143,7 @@ mockIPC(
                 return null;
             }
             case 'hotkey_errors':
-                return settings.hotkeys.blacklist === 'Ctrl+Alt+B' ? { blacklist: 'занято другой программой' } : {};
+                return settings.hotkeys.blacklist === 'Ctrl+Alt+B' ? { blacklist: 'used by another program' } : {};
             case 'plugin:dialog|open':
                 return ['C:\\Users\\Public\\Pictures'];
             default:

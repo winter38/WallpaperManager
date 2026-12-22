@@ -2,8 +2,6 @@
 
 Version 0.1, 5 December 2026.
 
-The program's interface is in Russian. This document uses English names for its buttons, tabs and messages.
-
 ## 1. Goal
 
 WallpaperManager changes the Windows desktop wallpaper, picking random pictures from large collections: up to 5 TB and around a million files. The program runs in the tray all the time, so the main requirements are: it uses almost no resources when idle, a picture changes instantly, and the time it takes does not depend on the size of the collection.
@@ -336,6 +334,7 @@ Stored in `settings.json`. The `version` field is used for migrations. An invali
 | `hotkeys.*` | shortcut string or empty | section 12.2 | |
 | `autostart` | bool | false | |
 | `tray_click` | `next` / `settings` | `settings` | |
+| `language` | `en` / `ru` | `en` | |
 
 ## 12. Interface
 
@@ -378,7 +377,7 @@ Tabs:
 2. **Sources.** A list of folders with the number of files, status (connected, not connected, scanning) and time of the last scan. Exclusions. Scan buttons. Live scan progress.
 3. **Monitors and schedule.** Monitor layout, fit mode, intervals, simultaneous change.
 4. **Filters.** Formats, minimum sizes, orientation, aspect ratio, megapixel limit. The number of matching pictures is shown next to the filters. It is counted over files whose sizes have been read and is marked as an estimate if they make up less than 100%.
-5. **Behavior.** Pauses, reaction to outside wallpaper changes, hotkeys, autostart, icon click action.
+5. **Behavior.** Language, pauses, reaction to outside wallpaper changes, hotkeys, autostart, icon click action.
 6. **Favorites and blacklist.** Lists loaded in pages of 100 entries, with path search, removal and a "show now" button.
 7. **Statistics.** Index size, number of files and folders, time of a full scan and a rescan, how much the program wrote to disk per day, path to the logs.
 
@@ -400,6 +399,10 @@ Changes apply at once, without a "Save" button. An invalid value is highlighted 
 Events from the core to the window: `status_changed`, `scan_progress` (at most 4 times a second), `warning`, `settings_changed`.
 
 While the window is closed, no events are sent to it.
+
+### 12.5. Language
+
+The interface is in English (default) and Russian. The `language` setting switches the window, tray menu, tooltip, notifications and warnings at once, without a restart. Window texts are in `ui/src/i18n.svelte.ts`. Tray, notification and error texts are in Rust, next to their use. Logs are always in English.
 
 ## 13. Performance requirements
 

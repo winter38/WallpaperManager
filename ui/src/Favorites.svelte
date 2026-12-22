@@ -1,6 +1,7 @@
 <script lang="ts">
     import { invoke } from '@tauri-apps/api/core';
     import { num } from './format';
+    import { i18n } from './i18n.svelte';
     import type { FieldErrors, Lists, PatchFn, Settings, Status } from './types';
 
     interface Props {
@@ -10,6 +11,8 @@
         patch: PatchFn;
     }
     let { settings, status, errors, patch }: Props = $props();
+
+    let t = $derived(i18n.t);
 
     const PAGE = 100;
     let lists = $state.raw<Lists>({ favorites: [], blacklist: [] });
@@ -42,25 +45,25 @@
 </script>
 
 <section class="card">
-    <h2>Как показывать избранное</h2>
+    <h2>{t.favHow}</h2>
     <label class="check">
         <input type="checkbox" checked={settings.favorites_only} onchange={(e) => patch({ favorites_only: e.currentTarget.checked })} />
-        Только избранное
+        {t.favOnly}
     </label>
     {#if settings.favorites_only}
         <p class="muted small">
-            {status.favorites ? 'Остальные картинки не показываются, пока галочка стоит.' : 'В избранном пока пусто, поэтому обои не меняются.'}
+            {status.favorites ? t.favOnlyNote : t.favEmpty}
         </p>
     {:else}
         <div class="row share">
-            <label for="share">Доля избранного</label>
+            <label for="share">{t.favShare}</label>
             <input id="share" type="range" min="0" max="100" step="5" value={settings.favorites_share} onchange={saveShare} />
             <span class="num pct">{settings.favorites_share}%</span>
         </div>
         <p class="muted small">
             {settings.favorites_share
-                ? `Примерно ${settings.favorites_share} из 100 смен берут картинку из избранного, остальные из общей коллекции.`
-                : 'При 0% избранное само не подмешивается. Картинки из него попадаются наравне с остальными.'}
+                ? t.favShareNote(settings.favorites_share)
+                : t.favShareZero}
         </p>
     {/if}
     {#if errors.favorites_share}<span class="err">{errors.favorites_share}</span>{/if}
@@ -69,30 +72,30 @@
 <section class="card">
     <div class="row head">
         <div class="row">
-            <button class:active={shown === 'favorites'} onclick={() => open('favorites')}>Избранное ({num(status.favorites)})</button>
-            <button class:active={shown === 'blacklist'} onclick={() => open('blacklist')}>Не показывать ({num(status.blacklisted)})</button>
+            <button class:active={shown === 'favorites'} onclick={() => open('favorites')}>{t.tabFavorites} ({num(status.favorites)})</button>
+            <button class:active={shown === 'blacklist'} onclick={() => open('blacklist')}>{t.blacklist} ({num(status.blacklisted)})</button>
         </div>
-        <input type="search" placeholder="Поиск по пути" aria-label="Поиск по пути" bind:value={query} />
+        <input type="search" placeholder={t.search} aria-label={t.search} bind:value={query} />
     </div>
     {#if !lists[shown].length}
         <p class="muted">
             {shown === 'favorites'
-                ? 'Пока пусто. Нажмите сердечко у монитора на вкладке «Мониторы и расписание» или горячую клавишу.'
-                : 'Пока пусто. Сюда попадают картинки после «Больше не показывать».'}
+                ? t.favNone
+                : t.blacklistNone}
         </p>
     {:else if !found.length}
-        <p class="muted">Ничего не найдено.</p>
+        <p class="muted">{t.nothingFound}</p>
     {:else}
         <ul>
             {#each found.slice(0, limit) as path (path)}
                 <li>
                     <span class="mono path" title={path}>{path}</span>
-                    <button class="link" onclick={() => remove(path)}>{shown === 'favorites' ? 'убрать' : 'вернуть'}</button>
+                    <button class="link" onclick={() => remove(path)}>{shown === 'favorites' ? t.remove : t.restore}</button>
                 </li>
             {/each}
         </ul>
         {#if found.length > limit}
-            <button onclick={() => (limit += PAGE)}>Показать ещё, осталось {num(found.length - limit)}</button>
+            <button onclick={() => (limit += PAGE)}>{t.showMore(num(found.length - limit))}</button>
         {/if}
     {/if}
 </section>

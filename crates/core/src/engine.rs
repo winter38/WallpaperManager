@@ -16,6 +16,7 @@ use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninit
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
+use crate::i18n::tr;
 use crate::index::{Index, IndexBuilder, IndexError, file_flags, source_flags};
 use crate::lists::{Deck, PathList};
 use crate::picker::{Cycle, random_key};
@@ -136,6 +137,74 @@ pub struct Status {
     pub blacklisted: u64,
 }
 
+/// What the user has to know. The text is made when it is shown, so it follows a language change.
+#[derive(Clone, Debug, PartialEq)]
+enum Warning {
+    Slideshow,
+    NoPictures,
+    NoExplorer,
+    NotOurs,
+    ListNotSaved(String),
+    WallpaperRejected(String),
+    RenderNotSaved(String),
+    FavoritesEmpty,
+    FavoritesUnavailable,
+    SourcesOffline,
+    RenderFailures,
+    TooFewMatches,
+}
+
+impl Warning {
+    fn text(&self) -> String {
+        let (ru, en, detail) = match self {
+            Warning::Slideshow => (
+                "Включено слайд-шоу Windows. Пока оно включено, программа обои не меняет.",
+                "The Windows slideshow is on. While it is on, the program does not change wallpapers.",
+                None,
+            ),
+            Warning::NoPictures => ("В источниках не найдено ни одной картинки.", "No pictures were found in the sources.", None),
+            Warning::NoExplorer => (
+                "Проводник Windows не отвечает, обои не меняются.",
+                "Windows Explorer is not responding, so wallpapers do not change.",
+                None,
+            ),
+            Warning::NotOurs => (
+                "На этом мониторе обои поставила не программа",
+                "The wallpaper on this monitor was not set by the program",
+                None,
+            ),
+            Warning::ListNotSaved(e) => ("Не удалось записать список на диск", "The list could not be saved to disk", Some(e)),
+            Warning::WallpaperRejected(e) => ("Windows не приняла обои", "Windows rejected the wallpaper", Some(e)),
+            Warning::RenderNotSaved(e) => ("Не удалось сохранить готовую картинку", "The rendered picture could not be saved", Some(e)),
+            Warning::FavoritesEmpty => (
+                "В избранном пока пусто, поэтому обои не меняются.",
+                "Favorites are empty, so wallpapers do not change.",
+                None,
+            ),
+            Warning::FavoritesUnavailable => (
+                "Картинки из избранного не открываются. Проверьте, подключены ли диски.",
+                "Favorite pictures cannot be opened. Check that the drives are connected.",
+                None,
+            ),
+            Warning::SourcesOffline => (
+                "Папки-источники не подключены, обои не меняются.",
+                "The source folders are not connected, so wallpapers do not change.",
+                None,
+            ),
+            Warning::RenderFailures => (
+                "Не открылись 20 картинок подряд. Проверьте, подключены ли папки-источники.",
+                "20 pictures in a row could not be opened. Check that the source folders are connected.",
+                None,
+            ),
+            Warning::TooFewMatches => ("Фильтрам подходит слишком мало картинок", "Too few pictures match the filters", None),
+        };
+        match detail {
+            Some(d) => format!("{}: {d}", tr(ru, en)),
+            None => tr(ru, en).into(),
+        }
+    }
+}
+
 #[derive(Debug)]
 enum ShowError {
     Render(RenderError),
@@ -169,7 +238,7 @@ fn keep_unavailable(builder: &mut IndexBuilder, unavailable: &[PathBuf]) {
     let keys: Vec<String> = unavailable.iter().map(|p| source_key(&p.to_string_lossy())).collect();
     let before = builder.files.len();
     old.copy_sources(builder, |i| keys.contains(&source_key(&old.source_root(i).to_string_lossy())));
-    tracing::info!("источники недоступны, их картинки оставлены в индексе: {}", builder.files.len() - before);
+    tracing::info!("sources unavailable, their pictures stay in the index: {}", builder.files.len() - before);
 }
 
 /// Rendered file for a monitor: `render\<id hash>-<a|b>.jpg`.
@@ -196,7 +265,7 @@ impl Engine {
         thread::Builder::new()
             .name("wpm-engine".into())
             .spawn(move || run(settings, notify, tx2, rx))
-            .expect("поток engine");
+            .expect("engine thread");
         Engine { tx }
     }
 
@@ -266,7 +335,7 @@ struct Core {
     scan_queued: bool,
     last_progress: Instant,
     last_scan: Option<LastScan>,
-    warning: Option<String>,
+    warning: Option<Warning>,
 }
 
 fn index_path() -> PathBuf {
@@ -341,17 +410,17 @@ impl Core {
                 self.extensions = w.supported_extensions().into_iter().collect();
                 self.wic = Some(w);
             }
-            Err(e) => tracing::error!("WIC не создался: {e}"),
+            Err(e) => tracing::error!("WIC was not created: {e}"),
         }
         match Desktop::new() {
             Ok(d) => {
                 self.monitors = d.monitors();
                 if d.slideshow_enabled() {
-                    self.warning = Some("Включено слайд-шоу Windows. Пока оно включено, программа обои не меняет.".into());
+                    self.warning = Some(Warning::Slideshow);
                 }
                 self.desktop = Some(d);
             }
-            Err(e) => tracing::error!("IDesktopWallpaper не создался: {e}"),
+            Err(e) => tracing::error!("IDesktopWallpaper was not created: {e}"),
         }
         self.state = State::load();
         self.favorites = PathList::load(crate::paths::data_dir().join("favorites.txt"));
@@ -364,7 +433,7 @@ impl Core {
                 }
             }
             Err(e) => {
-                tracing::warn!("{e}; запускаю полный обход");
+                tracing::warn!("{e}; starting a full scan");
                 let _ = std::fs::remove_file(index_path());
                 self.start_scan();
             }
@@ -396,8 +465,8 @@ impl Core {
         self.state_dirty = true;
         self.index = Some(idx);
         if n == 0 && !self.settings.sources.is_empty() && self.scanning.is_none() {
-            self.warning = Some("В источниках не найдено ни одной картинки.".into());
-        } else if self.warning.as_deref().is_some_and(|w| w.starts_with("В источниках")) {
+            self.warning = Some(Warning::NoPictures);
+        } else if self.warning == Some(Warning::NoPictures) {
             self.warning = None;
         }
     }
@@ -453,13 +522,13 @@ impl Core {
                 if let Some((_, path)) = self.current_picture(&target, notify) {
                     let liked = self.favorites.contains(&path);
                     let saved = if liked { self.favorites.remove(&path) } else { self.favorites.add(&path) };
-                    self.list_saved(saved, if liked { "Убрано из избранного" } else { "В избранном" }, &path, notify);
+                    self.list_saved(saved, if liked { tr("Убрано из избранного", "Removed from favorites") } else { tr("В избранном", "Added to favorites") }, &path, notify);
                 }
             }
             Msg::Cmd(Command::Blacklist { target, notify }) => {
                 if let Some((id, path)) = self.current_picture(&target, notify) {
                     let saved = self.blacklist.add(&path).and_then(|_| self.favorites.remove(&path));
-                    self.list_saved(saved, "Больше не показывается", &path, notify);
+                    self.list_saved(saved, tr("Больше не показывается", "Will not be shown again"), &path, notify);
                     self.manual_change(Some(&id), |core, id| core.change(id, false));
                 }
             }
@@ -598,12 +667,12 @@ impl Core {
         let removed = idx.source_count() as usize - keep.len();
         match builder.write_tmp(&index_path()) {
             Ok(tmp) => {
-                tracing::info!("из индекса убрано источников: {removed}, осталось файлов: {}", builder.files.len());
+                tracing::info!("sources removed from the index: {removed}, files left: {}", builder.files.len());
                 self.replace_index(tmp);
                 true
             }
             Err(e) => {
-                tracing::error!("индекс без убранных источников не записался: {e}");
+                tracing::error!("index without the removed sources was not written: {e}");
                 false
             }
         }
@@ -618,16 +687,16 @@ impl Core {
         }
         match Desktop::new() {
             Ok(d) if d.alive() => {
-                tracing::info!("связь с Проводником установлена заново");
+                tracing::info!("reconnected to Explorer");
                 self.desktop = Some(d);
                 true
             }
             other => {
                 if let Err(e) = other {
-                    tracing::error!("IDesktopWallpaper не создался: {e}");
+                    tracing::error!("IDesktopWallpaper was not created: {e}");
                 }
                 self.desktop = None;
-                self.warn("Проводник Windows не отвечает, обои не меняются.");
+                self.warn(Warning::NoExplorer);
                 false
             }
         }
@@ -707,11 +776,10 @@ impl Core {
         match self.state.current.get(&id) {
             Some(path) if ours => Some((id, path.clone())),
             _ => {
-                let text = "На этом мониторе обои поставила не программа";
                 if notify {
-                    (self.notify)(Event::Notice(text.into()));
+                    (self.notify)(Event::Notice(Warning::NotOurs.text()));
                 } else {
-                    self.warn(text);
+                    self.warn(Warning::NotOurs);
                     self.emit_status();
                 }
                 None
@@ -728,8 +796,8 @@ impl Core {
             }
             Ok(()) => {}
             Err(e) => {
-                tracing::error!("список не записался: {e}");
-                self.warn(&format!("Не удалось записать список на диск: {e}"));
+                tracing::error!("list was not written: {e}");
+                self.warn(Warning::ListNotSaved(e.to_string()));
             }
         }
         self.emit_status();
@@ -741,15 +809,15 @@ impl Core {
             return Vec::new();
         }
         if self.desktop.as_ref().is_some_and(|d| d.slideshow_enabled()) {
-            self.warn("Включено слайд-шоу Windows. Пока оно включено, программа обои не меняет.");
+            self.warn(Warning::Slideshow);
             return Vec::new();
         }
-        if self.warning.as_deref().is_some_and(|w| w.starts_with("Включено слайд-шоу")) {
+        if self.warning == Some(Warning::Slideshow) {
             self.warning = None;
         }
         let Some(desktop) = &self.desktop else { return Vec::new() };
         if desktop.fix_span() {
-            tracing::info!("положение обоев «расширение» заменено на «заполнение»: с ним нельзя ставить свою картинку на каждый монитор");
+            tracing::info!("wallpaper position changed from span to fill: span does not allow a separate picture per monitor");
         }
         self.monitors = desktop.monitors();
         self.monitors.iter().filter(|m| only.is_none_or(|id| m.id == id)).cloned().collect()
@@ -772,13 +840,13 @@ impl Core {
                 Shown::Yes
             }
             Err(ShowError::Set(e)) => {
-                tracing::error!("SetWallpaper не сработал: {e}");
-                self.warning = Some(format!("Windows не приняла обои: {}", e.message()));
+                tracing::error!("SetWallpaper failed: {e}");
+                self.warning = Some(Warning::WallpaperRejected(e.message()));
                 Shown::Abort
             }
-            Err(ShowError::Render(e @ RenderError::Output(_))) => {
-                tracing::error!("{e}");
-                self.warning = Some(e.to_string());
+            Err(ShowError::Render(RenderError::Output(e))) => {
+                tracing::error!("result not written: {e}");
+                self.warning = Some(Warning::RenderNotSaved(e));
                 Shown::Abort
             }
             Err(ShowError::Render(e)) => {
@@ -862,9 +930,9 @@ impl Core {
         }
         if only {
             if self.favorites.items().is_empty() {
-                self.warn("В избранном пока пусто, поэтому обои не меняются.");
+                self.warn(Warning::FavoritesEmpty);
             } else if !failed.is_empty() {
-                self.warn("Картинки из избранного не открываются. Проверьте, подключены ли диски.");
+                self.warn(Warning::FavoritesUnavailable);
             }
         }
         only
@@ -883,7 +951,7 @@ impl Core {
     /// Files `a` and `b` alternate, so the one on screen is never overwritten.
     fn render_and_set(&mut self, m: &Monitor, path: &Path) -> Result<RenderInfo, ShowError> {
         let (Some(wic), Some(desktop)) = (&self.wic, &self.desktop) else {
-            return Err(ShowError::Render(RenderError::Output("WIC или IDesktopWallpaper недоступны".into())));
+            return Err(ShowError::Render(RenderError::Output("WIC or IDesktopWallpaper is unavailable".into())));
         };
         let slot = match self.state.slot.get(&m.id) {
             Some('a') => 'b',
@@ -894,10 +962,10 @@ impl Core {
         let info = wic.render(path, m.width, m.height, &out, &self.render_options()).map_err(ShowError::Render)?;
         let took = started.elapsed();
         if took > Duration::from_secs(10) {
-            tracing::warn!("подготовка заняла {:.1} с: {}", took.as_secs_f64(), path.display());
+            tracing::warn!("rendering took {:.1} s: {}", took.as_secs_f64(), path.display());
         }
         desktop.set(&m.id, &out).map_err(ShowError::Set)?;
-        tracing::info!("{} {}×{} ← {} ({} мс)", m.id, m.width, m.height, path.display(), took.as_millis());
+        tracing::info!("{} {}×{} ← {} ({} ms)", m.id, m.width, m.height, path.display(), took.as_millis());
         self.state.current.insert(m.id.clone(), path.to_string_lossy().into_owned());
         self.state.slot.insert(m.id.clone(), slot);
         self.state_dirty = true;
@@ -951,14 +1019,14 @@ impl Core {
                     return;
                 }
                 Err(ShowError::Set(e)) => {
-                    tracing::error!("SetWallpaper не сработал: {e}");
-                    self.warning = Some(format!("Windows не приняла обои: {}", e.message()));
+                    tracing::error!("SetWallpaper failed: {e}");
+                    self.warning = Some(Warning::WallpaperRejected(e.message()));
                     return;
                 }
                 Err(ShowError::Render(e @ (RenderError::Missing | RenderError::Unavailable(_)))) => {
                     match source {
                         Some(s) if std::fs::metadata(index.source_root(s)).is_err() => {
-                            tracing::info!("источник не подключён: {}", index.source_root(s).to_string_lossy());
+                            tracing::info!("source not connected: {}", index.source_root(s).to_string_lossy());
                             offline.push(s);
                             skipped += 1;
                         }
@@ -969,18 +1037,18 @@ impl Core {
                     }
                 }
                 Err(ShowError::Render(RenderError::Broken(e))) => {
-                    tracing::warn!("битый файл {}: {e}", path.display());
+                    tracing::warn!("broken file {}: {e}", path.display());
                     index.set_file_flags(i, flags | file_flags::BROKEN);
                     failures += 1;
                 }
                 Err(ShowError::Render(RenderError::TooLarge { width, height })) => {
-                    tracing::info!("слишком большой {width}×{height}: {}", path.display());
+                    tracing::info!("too large {width}×{height}: {}", path.display());
                     index.set_file_flags(i, flags | file_flags::TOO_LARGE);
                     skipped += 1;
                 }
-                Err(ShowError::Render(e @ RenderError::Output(_))) => {
-                    tracing::error!("{e}");
-                    self.warning = Some(e.to_string());
+                Err(ShowError::Render(RenderError::Output(e))) => {
+                    tracing::error!("result not written: {e}");
+                    self.warning = Some(Warning::RenderNotSaved(e));
                     return;
                 }
             }
@@ -988,11 +1056,11 @@ impl Core {
         if !offline.is_empty() {
             // Pictures of a disconnected source were not shown, so the cycle must not count them as shown
             self.cycle = cycle_start;
-            self.warn("Папки-источники не подключены, обои не меняются.");
+            self.warn(Warning::SourcesOffline);
         } else if failures >= MAX_RENDER_FAILURES {
-            self.warn("Не открылись 20 картинок подряд. Проверьте, подключены ли папки-источники.");
+            self.warn(Warning::RenderFailures);
         } else {
-            self.warn("Фильтрам подходит слишком мало картинок");
+            self.warn(Warning::TooFewMatches);
         }
     }
 
@@ -1008,14 +1076,15 @@ impl Core {
         for m in self.monitors.clone() {
             let Some(path) = self.state.current.get(&m.id).cloned() else { continue };
             if let Err(e) = self.render_and_set(&m, Path::new(&path)) {
-                tracing::warn!("не удалось подготовить заново {path}: {e:?}");
+                tracing::warn!("could not render again {path}: {e:?}");
             }
         }
     }
-    fn warn(&mut self, text: &str) {
-        if self.warning.as_deref() != Some(text) {
-            self.warning = Some(text.to_string());
-            (self.notify)(Event::Warning(text.to_string()));
+
+    fn warn(&mut self, w: Warning) {
+        if self.warning.as_ref() != Some(&w) {
+            (self.notify)(Event::Warning(w.text()));
+            self.warning = Some(w);
         }
     }
 
@@ -1064,7 +1133,7 @@ impl Core {
         thread::Builder::new()
             .name("wpm-scan".into())
             .spawn(move || {
-                tracing::info!("обход: {} источников", cfg.sources.len());
+                tracing::info!("scan: {} sources", cfg.sources.len());
                 let mut result = scanner::scan(&cfg, &progress);
                 let cancelled = progress.cancel.load(Ordering::Relaxed);
                 let stats = LastScan {
@@ -1081,15 +1150,15 @@ impl Core {
                     match result.builder.write_tmp(&index_path()) {
                         Ok(p) => Some(p),
                         Err(e) => {
-                            tracing::error!("индекс не записался: {e}");
+                            tracing::error!("index was not written: {e}");
                             None
                         }
                     }
                 };
-                tracing::info!("обход за {} мс: {} папок, {} файлов{}", stats.elapsed_ms, stats.dirs, stats.files, if cancelled { ", прерван" } else { "" });
+                tracing::info!("scan took {} ms: {} folders, {} files{}", stats.elapsed_ms, stats.dirs, stats.files, if cancelled { ", cancelled" } else { "" });
                 let _ = tx.send(Msg::ScanDone { tmp, cancelled, stats });
             })
-            .expect("поток обхода");
+            .expect("scan thread");
     }
 
     fn finish_scan(&mut self, tmp: Option<PathBuf>, cancelled: bool, stats: LastScan) {
@@ -1113,7 +1182,7 @@ impl Core {
         self.index = None;
         let path = index_path();
         if let Err(e) = std::fs::rename(&tmp, &path) {
-            tracing::error!("индекс не заменился: {e}");
+            tracing::error!("index was not replaced: {e}");
         }
         match Index::open(&path) {
             Ok(idx) => {
@@ -1122,7 +1191,7 @@ impl Core {
                 }
                 self.set_index(idx);
             }
-            Err(e) => tracing::error!("новый индекс не открылся: {e}"),
+            Err(e) => tracing::error!("new index did not open: {e}"),
         }
     }
 
@@ -1134,7 +1203,7 @@ impl Core {
         }
         self.state.cycle = Some(self.cycle.clone());
         if let Err(e) = self.state.save() {
-            tracing::error!("state.json не записался: {e}");
+            tracing::error!("state.json was not written: {e}");
         }
         self.state_dirty = false;
         self.last_save = Instant::now();
@@ -1165,7 +1234,7 @@ impl Core {
             sources: self.source_status.clone(),
             cycle_shown: self.cycle.shown(),
             last_scan: self.last_scan.clone(),
-            warning: self.warning.clone(),
+            warning: self.warning.as_ref().map(Warning::text),
             extensions: {
                 let mut v: Vec<String> = self.extensions.keys().cloned().collect();
                 v.sort();
@@ -1290,7 +1359,7 @@ mod tests {
         core.settings.favorites_only = true;
         core.change(None, false);
         assert_eq!((on(&core, "A"), on(&core, "B")), (a2.clone(), b1.clone()));
-        assert!(core.warning.as_deref().unwrap().starts_with("В избранном"));
+        assert_eq!(core.warning, Some(Warning::FavoritesEmpty));
         // One picture goes on both monitors. Three: the screens always differ and show only listed ones
         send(&mut core, Command::Favorite { target: a(), notify: false });
         core.change(None, false);
@@ -1349,9 +1418,9 @@ mod tests {
     #[test]
     fn cursor_picks_monitor() {
         let m = |id: &str, x, y| Monitor { id: id.into(), x, y, width: 1920, height: 1080 };
-        let ms = [m("левый", -1920, 200), m("главный", 0, 0)];
-        assert_eq!(monitor_at(&ms, -1, 300).unwrap().id, "левый");
-        assert_eq!(monitor_at(&ms, 0, 300).unwrap().id, "главный");
+        let ms = [m("left", -1920, 200), m("main", 0, 0)];
+        assert_eq!(monitor_at(&ms, -1, 300).unwrap().id, "left");
+        assert_eq!(monitor_at(&ms, 0, 300).unwrap().id, "main");
         assert!(monitor_at(&ms, -1, 100).is_none());
     }
 

@@ -23,6 +23,9 @@ export interface Hotkeys {
     pause: string;
 }
 
+/** Interface language, `settings::Settings::language` */
+export type Lang = 'en' | 'ru';
+
 export type FitMode = 'fill' | 'fit' | 'stretch' | 'center' | 'span';
 
 /** `settings::Settings` */
@@ -64,6 +67,7 @@ export interface Settings {
     hotkeys: Hotkeys;
     autostart: boolean;
     tray_click: 'next' | 'settings';
+    language: Lang;
 }
 
 /** `settings::FieldError`: an error in a settings field. `field` is empty if it is not about one field. */

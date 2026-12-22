@@ -2,6 +2,7 @@
     import { untrack } from 'svelte';
     import { invoke, convertFileSrc } from '@tauri-apps/api/core';
     import { fileName, countdown, hm } from './format';
+    import { i18n } from './i18n.svelte';
     import type { FieldErrors, FitMode, PatchFn, Settings, Status } from './types';
     import FitPicker from './FitPicker.svelte';
 
@@ -14,6 +15,8 @@
         stamp: number;
     }
     let { settings, status, errors, patch, now, stamp }: Props = $props();
+
+    let t = $derived(i18n.t);
 
     // Monitor layout: rectangles scaled from desktop coordinates
     let box = $derived.by(() => {
@@ -28,13 +31,12 @@
 
     interface Unit {
         key: 's' | 'm' | 'h';
-        label: string;
         mul: number;
     }
     const UNITS: Unit[] = [
-        { key: 's', label: 'сек', mul: 1 },
-        { key: 'm', label: 'мин', mul: 60 },
-        { key: 'h', label: 'ч', mul: 3600 },
+        { key: 's', mul: 1 },
+        { key: 'm', mul: 60 },
+        { key: 'h', mul: 3600 },
     ];
 
     function bestUnit(sec: number): Unit {
@@ -74,9 +76,9 @@
 </script>
 
 <section class="card">
-    <h2>Мониторы</h2>
+    <h2>{t.monitors}</h2>
     {#if !box}
-        <p class="muted">Windows не сообщила о мониторах.</p>
+        <p class="muted">{t.noMonitors}</p>
     {:else}
         <div class="scheme" style="aspect-ratio: {box.w} / {box.h}; width: min(100%, 560px, {Math.round((240 * box.w) / box.h)}px)">
             {#each status.monitors as m, i (m.id)}
@@ -102,12 +104,12 @@
                         <td class="mono cur" title={m.current ?? ''}>{m.current ? fileName(m.current) : '—'}</td>
                         <td class="actions">
                             <button class="heart" class:on={m.favorite} aria-pressed={m.favorite} disabled={!m.current}
-                                title={m.favorite ? 'Убрать из избранного' : 'В избранное'} aria-label="В избранном" onclick={() => like(m.id)}>
+                                title={m.favorite ? t.unlike : t.like} aria-label={t.inFavorites} onclick={() => like(m.id)}>
                                 <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 20.5 4.6 13.2a4.8 4.8 0 0 1 6.8-6.8l.6.6.6-.6a4.8 4.8 0 0 1 6.8 6.8Z" /></svg>
                             </button>
-                            <button onclick={() => prevOn(m.id)} disabled={!m.has_prev}>Предыдущая</button>
-                            <button onclick={() => nextOn(m.id)} disabled={!status.files && !status.favorites}>Следующая</button>
-                            <button class="link" title="Картинка попадёт в чёрный список, файл на диске останется" onclick={() => hide(m.id)} disabled={!m.current}>не показывать</button>
+                            <button onclick={() => prevOn(m.id)} disabled={!m.has_prev}>{t.prev}</button>
+                            <button onclick={() => nextOn(m.id)} disabled={!status.files && !status.favorites}>{t.next}</button>
+                            <button class="link" title={t.dontShowNote} onclick={() => hide(m.id)} disabled={!m.current}>{t.dontShow}</button>
                         </td>
                     </tr>
                 {/each}
@@ -117,76 +119,76 @@
 </section>
 
 <section class="card">
-    <h2>Расписание</h2>
+    <h2>{t.schedule}</h2>
     <div class="field">
-        <label for="interval">Менять обои каждые</label>
+        <label for="interval">{t.changeEvery}</label>
         <div class="row">
             <input id="interval" type="number" min="1" value={amount} class:bad={errors.interval_sec}
                 onchange={(e) => saveInterval(e.currentTarget.value)} />
             <select value={unit.key} onchange={(e) => (unit = UNITS.find((u) => u.key === e.currentTarget.value) ?? unit)}>
-                {#each UNITS as u (u.key)}<option value={u.key}>{u.label}</option>{/each}
+                {#each UNITS as u (u.key)}<option value={u.key}>{t.intervalUnits[u.key]}</option>{/each}
             </select>
         </div>
         {#if errors.interval_sec}
-            <span class="err">Интервал: от 10 секунд до 24 часов</span>
+            <span class="err">{t.intervalError}</span>
         {:else}
             <span class="muted small">
                 {#if status.paused}
-                    Сейчас пауза{status.paused_until_ms ? ` до ${hm(status.paused_until_ms)}` : ' до перезапуска'}.
+                    {status.paused_until_ms ? t.pausedUntil(hm(status.paused_until_ms)) : t.pausedUntilRestart}.
                 {:else if status.next_change_ms}
-                    Следующая смена через {countdown(status.next_change_ms, now)}.
+                    {t.nextChangeIn(countdown(status.next_change_ms, now))}.
                 {/if}
             </span>
         {/if}
     </div>
 
     <div class="field">
-        <span class="label">Порядок смены</span>
+        <span class="label">{t.order}</span>
         <label class="check">
             <input type="radio" name="order" checked={settings.change_order === 'together'} onchange={() => patch({ change_order: 'together' })} />
-            Все мониторы сразу
+            {t.together}
         </label>
         {#if settings.change_order === 'together'}
             <div class="row sub">
-                <label for="delay">Задержка между мониторами, с</label>
+                <label for="delay">{t.delay}</label>
                 <input id="delay" type="number" min="0" max="60" value={settings.change_delay_sec} class:bad={errors.change_delay_sec}
                     onchange={saveDelay} />
-                <span class="muted small">0 — одновременно, иначе по очереди: первый, через эту паузу второй. Если за интервал не успеть, пауза сокращается</span>
+                <span class="muted small">{t.delayNote}</span>
             </div>
             {#if errors.change_delay_sec}<span class="err sub">{errors.change_delay_sec}</span>{/if}
         {/if}
         <label class="check">
             <input type="radio" name="order" checked={settings.change_order === 'one_by_one'} onchange={() => patch({ change_order: 'one_by_one' })} />
-            По одному: каждый раз меняется один монитор, следующий по кругу
+            {t.oneByOne}
         </label>
         {#if settings.change_order === 'one_by_one' && status.monitors.length > 1}
             <span class="muted small sub">
-                Мониторов {status.monitors.length}, поэтому каждый меняется в {status.monitors.length} раза реже интервала.
+                {t.oneByOneNote(status.monitors.length)}
             </span>
         {/if}
-        <span class="muted small">Кнопка «Следующая» всегда меняет все мониторы сразу.</span>
+        <span class="muted small">{t.nextNote}</span>
     </div>
 </section>
 
 <section class="card">
-    <h2>Подготовка картинки</h2>
+    <h2>{t.rendering}</h2>
     <div class="field">
-        <span class="label">Способ заполнения</span>
+        <span class="label">{t.fitMode}</span>
         <FitPicker value={settings.fit} onpick={(key: FitMode) => patch({ fit: key })} />
-        <span class="muted small">Текущие обои подготовятся заново сразу после выбора.</span>
+        <span class="muted small">{t.fitNote}</span>
     </div>
     {#if settings.fit === 'fit' || settings.fit === 'center'}
         <div class="field inline">
-            <label for="bg">Цвет полей</label>
+            <label for="bg">{t.borderColor}</label>
             <input id="bg" type="color" value={settings.fit_background} onchange={(e) => patch({ fit_background: e.currentTarget.value })} />
-            <span class="muted small">заполняет экран вокруг картинки</span>
+            <span class="muted small">{t.borderNote}</span>
         </div>
     {/if}
     <div class="field">
-        <label for="q">Качество JPEG</label>
+        <label for="q">{t.quality}</label>
         <div class="row">
             <input id="q" type="number" min="70" max="100" value={settings.jpeg_quality} class:bad={errors.jpeg_quality} onchange={saveQuality} />
-            <span class="muted small">от 70 до 100. Картинка под монитор 1920×1080 при 95 весит около 1 МБ.</span>
+            <span class="muted small">{t.qualityNote}</span>
         </div>
         {#if errors.jpeg_quality}<span class="err">{errors.jpeg_quality}</span>{/if}
     </div>

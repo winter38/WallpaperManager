@@ -1,7 +1,8 @@
 <script lang="ts">
     import { onMount } from 'svelte';
     import { invoke } from '@tauri-apps/api/core';
-    import type { FieldErrors, Hotkeys, PatchFn, Settings } from './types';
+    import { i18n } from './i18n.svelte';
+    import type { FieldErrors, Hotkeys, Lang, PatchFn, Settings } from './types';
 
     interface Props {
         settings: Settings;
@@ -10,12 +11,14 @@
     }
     let { settings, errors, patch }: Props = $props();
 
+    let t = $derived(i18n.t);
+
     type HotkeyKey = 'next' | 'prev' | 'favorite' | 'blacklist';
-    const HOTKEYS: { key: HotkeyKey; name: string }[] = [
-        { key: 'next', name: 'Следующая' },
-        { key: 'prev', name: 'Предыдущая' },
-        { key: 'favorite', name: 'В избранное или убрать' },
-        { key: 'blacklist', name: 'Больше не показывать' },
+    const HOTKEYS: HotkeyKey[] = ['next', 'prev', 'favorite', 'blacklist'];
+    // Each language is named in itself, so it can be found from the other one
+    const LANGUAGES: { key: Lang; name: string }[] = [
+        { key: 'en', name: 'English' },
+        { key: 'ru', name: 'Русский' },
     ];
 
     // The field where a shortcut is being typed now
@@ -24,6 +27,9 @@
 
     const loadFailed = async () => (failed = await invoke<typeof failed>('hotkey_errors'));
     onMount(() => void loadFailed());
+
+    // The reasons why hotkeys failed are texts from the core, so they are read again in the new language
+    const setLanguage = (language: Lang) => patch({ language }).then(loadFailed);
 
     async function startEdit(key: HotkeyKey) {
         editing = key;
@@ -50,7 +56,7 @@
         field.blur();
     }
 
-    /** «Ctrl+Alt+ArrowRight» → «Ctrl + Alt + →» */
+    /** `Ctrl+Alt+ArrowRight` becomes `Ctrl + Alt + →` */
     function pretty(text: string): string {
         const names: Record<string, string> = { ArrowRight: '→', Right: '→', ArrowLeft: '←', Left: '←', ArrowUp: '↑', ArrowDown: '↓', Super: 'Win' };
         return text
@@ -61,28 +67,35 @@
 </script>
 
 <section class="card">
-    <h2>Запуск</h2>
+    <h2>{t.language}</h2>
+    <select aria-label={t.language} value={settings.language} onchange={(e) => setLanguage(e.currentTarget.value as Lang)}>
+        {#each LANGUAGES as l (l.key)}<option value={l.key}>{l.name}</option>{/each}
+    </select>
+</section>
+
+<section class="card">
+    <h2>{t.startup}</h2>
     <label class="check">
         <input type="checkbox" checked={settings.autostart} onchange={(e) => patch({ autostart: e.currentTarget.checked })} />
-        Запускать вместе с Windows
+        {t.autostart}
     </label>
     <span class="muted small">
-        Программа стартует сразу в трей, без окна. То же переключается в меню иконки в трее.
+        {t.autostartNote}
     </span>
     {#if errors.autostart}<div class="err">{errors.autostart}</div>{/if}
 </section>
 
 <section class="card">
-    <h2>Горячие клавиши</h2>
-    <p class="muted note">Действуют на тот монитор, где сейчас курсор мыши. Чтобы сменить сочетание, щёлкните по полю и нажмите новое.</p>
-    {#each HOTKEYS as h (h.key)}
+    <h2>{t.hotkeys}</h2>
+    <p class="muted note">{t.hotkeysNote}</p>
+    {#each HOTKEYS as key (key)}
         <div class="row hotkey">
-            <label for="hk-{h.key}">{h.name}</label>
-            <input id="hk-{h.key}" readonly class:bad={failed[h.key] && editing !== h.key}
-                value={editing === h.key ? 'Нажмите сочетание…' : pretty(settings.hotkeys[h.key]) || 'выключено'}
-                onfocus={() => startEdit(h.key)} onblur={stopEdit} onkeydown={(e) => onKey(h.key, e)} />
-            <button class="link" disabled={!settings.hotkeys[h.key]} onclick={() => setHotkey(h.key, '').then(loadFailed)}>выключить</button>
-            {#if failed[h.key] && editing !== h.key}<span class="err">{failed[h.key]}</span>{/if}
+            <label for="hk-{key}">{t.hotkeyNames[key]}</label>
+            <input id="hk-{key}" readonly class:bad={failed[key] && editing !== key}
+                value={editing === key ? t.pressShortcut : pretty(settings.hotkeys[key]) || t.off}
+                onfocus={() => startEdit(key)} onblur={stopEdit} onkeydown={(e) => onKey(key, e)} />
+            <button class="link" disabled={!settings.hotkeys[key]} onclick={() => setHotkey(key, '').then(loadFailed)}>{t.turnOff}</button>
+            {#if failed[key] && editing !== key}<span class="err">{failed[key]}</span>{/if}
         </div>
     {/each}
 </section>

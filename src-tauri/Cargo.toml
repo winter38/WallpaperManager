@@ -5,7 +5,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 authors = ["Winterwolf"]
-description = "Смена обоев Windows из больших коллекций картинок"
+description = "Windows wallpaper changer for very large picture collections"
 
 [lib]
 name = "wallpaper_manager_lib"

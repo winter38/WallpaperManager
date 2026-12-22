@@ -38,10 +38,10 @@ fn main() {
 
 fn usage() {
     eprintln!(
-        "wpm-bench gen --files N --dirs M --out <папка> [--depth 3]\n\
-         wpm-bench scan --src <папка> [--runs 10] [--work <папка>]\n\
-         wpm-bench pick [--work <папка>] [--runs 10]\n\
-         wpm-bench render --src <файл> [--width 1920] [--height 1080] [--runs 10]"
+        "wpm-bench gen --files N --dirs M --out <folder> [--depth 3]\n\
+         wpm-bench scan --src <folder> [--runs 10] [--work <folder>]\n\
+         wpm-bench pick [--work <folder>] [--runs 10]\n\
+         wpm-bench render --src <file> [--width 1920] [--height 1080] [--runs 10]"
     );
     std::process::exit(2);
 }
@@ -68,7 +68,7 @@ fn num(opts: &HashMap<String, String>, key: &str, default: u64) -> u64 {
 
 fn work_dir(opts: &HashMap<String, String>) -> PathBuf {
     let dir = opts.get("work").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("wpm-bench"));
-    std::fs::create_dir_all(&dir).expect("рабочая папка");
+    std::fs::create_dir_all(&dir).expect("work folder");
     dir
 }
 
@@ -77,22 +77,22 @@ fn print_machine() {
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0);
     let mut mem = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
     let ram = unsafe { GlobalMemoryStatusEx(&mut mem) }.map(|_| mem.ullTotalPhys / (1 << 30)).unwrap_or(0);
-    println!("Машина: {cpu}, {threads} потоков, {ram} ГБ памяти");
+    println!("Machine: {cpu}, {threads} threads, {ram} GB of memory");
 }
 
 fn report(name: &str, mut times: Vec<Duration>) {
     times.sort();
     let at = |q: f64| times[((times.len() - 1) as f64 * q).round() as usize];
-    println!("{name}: медиана {}, p95 {} ({} прогонов)", fmt(at(0.5)), fmt(at(0.95)), times.len());
+    println!("{name}: median {}, p95 {} ({} runs)", fmt(at(0.5)), fmt(at(0.95)), times.len());
 }
 
 fn fmt(d: Duration) -> String {
     if d >= Duration::from_secs(1) {
-        format!("{:.2} с", d.as_secs_f64())
+        format!("{:.2} s", d.as_secs_f64())
     } else if d >= Duration::from_millis(1) {
-        format!("{:.1} мс", d.as_secs_f64() * 1e3)
+        format!("{:.1} ms", d.as_secs_f64() * 1e3)
     } else {
-        format!("{:.1} мкс", d.as_secs_f64() * 1e6)
+        format!("{:.1} µs", d.as_secs_f64() * 1e6)
     }
 }
 
@@ -120,7 +120,7 @@ fn generate(opts: &HashMap<String, String>) {
                 }
             }
             let p = tmp.join(format!("t{t}.jpg"));
-            wic.encode_bgr_to_file(&px, w, h, &p, 90).expect("шаблон JPEG");
+            wic.encode_bgr_to_file(&px, w, h, &p, 90).expect("JPEG template");
             std::fs::read(&p).unwrap()
         })
         .collect();
@@ -147,7 +147,7 @@ fn generate(opts: &HashMap<String, String>) {
         }
     });
     let bytes: usize = templates.iter().map(|t| t.len()).sum::<usize>() / templates.len();
-    println!("Создано {files} файлов по ~{bytes} байт в {dirs} папках за {}", fmt(start.elapsed()));
+    println!("Created {files} files of ~{bytes} bytes in {dirs} folders in {}", fmt(start.elapsed()));
 }
 
 fn scan_config(src: &Path, wic: &Wic) -> ScanConfig {
@@ -178,29 +178,29 @@ fn scan(opts: &HashMap<String, String>) {
         last = Some(r);
     }
     let r = last.unwrap();
-    println!("Найдено {} файлов в {} папках", r.files, r.dirs);
-    report("Полный обход (файловый кэш тёплый, кроме первого прогона)", times);
+    println!("Found {} files in {} folders", r.files, r.dirs);
+    report("Full scan (file cache is warm except for the first run)", times);
 
     let path = work_dir(opts).join("index.bin");
     let t = Instant::now();
     let bytes = r.builder.to_bytes();
     std::fs::write(&path, &bytes).unwrap();
-    println!("Индекс {:.1} МБ записан за {}", bytes.len() as f64 / 1048576.0, fmt(t.elapsed()));
+    println!("Index of {:.1} MB written in {}", bytes.len() as f64 / 1048576.0, fmt(t.elapsed()));
 
     let mut load = Vec::new();
     for _ in 0..runs {
         let t = Instant::now();
-        let idx = Index::open(&path).expect("индекс открывается");
+        let idx = Index::open(&path).expect("index opens");
         load.push(t.elapsed());
         drop(idx);
     }
-    report("Загрузка индекса (с проверкой CRC)", load);
+    report("Index loading (with CRC check)", load);
 }
 
 fn pick(opts: &HashMap<String, String>) {
     let runs = num(opts, "runs", 10).max(1);
     let path = work_dir(opts).join("index.bin");
-    let idx = Index::open(&path).expect("сначала выполни scan: индекса нет");
+    let idx = Index::open(&path).expect("no index: run scan first");
     let n = idx.file_count() as u64;
     let mut times = Vec::new();
     let mut cycle = Cycle::new(n);
@@ -215,7 +215,7 @@ fn pick(opts: &HashMap<String, String>) {
         times.push(t.elapsed() / 1000);
     }
     std::hint::black_box(sink);
-    report(&format!("Выбор картинки с путём ({n} файлов в индексе)"), times);
+    report(&format!("Picking a picture with its path ({n} files in the index)"), times);
 }
 
 fn render(opts: &HashMap<String, String>) {
@@ -228,17 +228,17 @@ fn render(opts: &HashMap<String, String>) {
     let mut info = None;
     for _ in 0..runs {
         let t = Instant::now();
-        info = Some(wic.render_fill(&src, w, h, &out, 95, 200).expect("подготовка"));
+        info = Some(wic.render_fill(&src, w, h, &out, 95, 200).expect("render"));
         times.push(t.elapsed());
     }
     let info = info.unwrap();
     let size = std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0);
     println!(
-        "Исходник {}×{}, уменьшение при декодировании 1/{}, результат {w}×{h}, {:.0} КБ",
+        "Source {}×{}, downscaled 1/{} while decoding, result {w}×{h}, {:.0} KB",
         info.width,
         info.height,
         info.decode_scale,
         size as f64 / 1024.0
     );
-    report("Подготовка картинки", times);
+    report("Rendering a picture", times);
 }

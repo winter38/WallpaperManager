@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::i18n::tr;
+
 pub const VERSION: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -92,6 +94,8 @@ pub struct Settings {
     pub hotkeys: Hotkeys,
     pub autostart: bool,
     pub tray_click: String,
+    /// Interface language: `en` or `ru`.
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -130,6 +134,7 @@ impl Default for Settings {
             hotkeys: Hotkeys::default(),
             autostart: false,
             tray_click: "settings".into(),
+            language: "en".into(),
         }
     }
 }
@@ -152,12 +157,12 @@ impl Settings {
         match serde_json::from_str::<Settings>(&text) {
             Ok(mut s) => {
                 for e in s.fix() {
-                    tracing::warn!("настройка {} неверна ({}), взято значение по умолчанию", e.field, e.message);
+                    tracing::warn!("setting {} is invalid ({}), using the default", e.field, e.message);
                 }
                 s
             }
             Err(e) => {
-                tracing::error!("settings.json не читается: {e}; файл переименован в settings.json.bad");
+                tracing::error!("settings.json cannot be read: {e}; renamed to settings.json.bad");
                 let _ = std::fs::rename(path, path.with_extension("json.bad"));
                 Settings::default()
             }
@@ -169,7 +174,7 @@ impl Settings {
     }
 
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
-        let text = serde_json::to_string_pretty(self).expect("настройки сериализуются");
+        let text = serde_json::to_string_pretty(self).expect("settings serialize");
         crate::paths::write_atomic(path, text.as_bytes())
     }
 
@@ -182,7 +187,7 @@ impl Settings {
         let mut e = Vec::new();
         let mut range = |field: &str, v: u64, lo: u64, hi: u64| {
             if v < lo || v > hi {
-                e.push(FieldError { field: field.into(), message: format!("допустимо от {lo} до {hi}") });
+                e.push(FieldError { field: field.into(), message: format!("{} {lo}–{hi}", tr("допустимо", "allowed:")) });
             }
         };
         range("min_file_kb", self.min_file_kb as u64, 0, 100_000);
@@ -202,7 +207,7 @@ impl Settings {
         }
         let mut one_of = |field: &str, v: &str, allowed: &[&str]| {
             if !allowed.contains(&v) {
-                e.push(FieldError { field: field.into(), message: format!("допустимо: {}", allowed.join(", ")) });
+                e.push(FieldError { field: field.into(), message: format!("{} {}", tr("допустимо:", "allowed:"), allowed.join(", ")) });
             }
         };
         one_of("interval_mode", &self.interval_mode, &["common", "per_monitor"]);
@@ -211,19 +216,20 @@ impl Settings {
         one_of("on_external_change", &self.on_external_change, &["continue", "pause"]);
         one_of("watch_changes", &self.watch_changes, &["auto", "on", "off"]);
         one_of("tray_click", &self.tray_click, &["next", "settings"]);
+        one_of("language", &self.language, &["en", "ru"]);
         if !(0.0..=1.0).contains(&self.max_aspect_deviation) {
-            e.push(FieldError { field: "max_aspect_deviation".into(), message: "допустимо от 0 до 1".into() });
+            e.push(FieldError { field: "max_aspect_deviation".into(), message: tr("допустимо 0–1", "allowed: 0–1").into() });
         }
         let color_ok = self.fit_background.len() == 7
             && self.fit_background.starts_with('#')
             && self.fit_background[1..].chars().all(|c| c.is_ascii_hexdigit());
         if !color_ok {
-            e.push(FieldError { field: "fit_background".into(), message: "нужен цвет вида #RRGGBB".into() });
+            e.push(FieldError { field: "fit_background".into(), message: tr("нужен цвет вида #RRGGBB", "a color like #RRGGBB is needed").into() });
         }
         for (i, s) in self.sources.iter().enumerate() {
             let p = Path::new(&s.path);
             if s.path.trim().is_empty() || !p.is_absolute() {
-                e.push(FieldError { field: format!("sources.{i}.path"), message: "нужен полный путь к папке".into() });
+                e.push(FieldError { field: format!("sources.{i}.path"), message: tr("нужен полный путь к папке", "a full folder path is needed").into() });
             }
         }
         e
@@ -236,8 +242,8 @@ impl Settings {
             return errors;
         }
         let d = Settings::default();
-        let mut obj = serde_json::to_value(&*self).expect("сериализуется");
-        let def = serde_json::to_value(&d).expect("сериализуется");
+        let mut obj = serde_json::to_value(&*self).expect("settings serialize");
+        let def = serde_json::to_value(&d).expect("settings serialize");
         for e in &errors {
             let top = e.field.split('.').next().unwrap_or(&e.field);
             if top == "sources" {
@@ -257,9 +263,9 @@ impl Settings {
     /// Applies changes from the window: top-level keys are replaced as a whole.
     /// An invalid result is not applied; errors by field are returned.
     pub fn patched(&self, patch: &Value) -> Result<Settings, Vec<FieldError>> {
-        let mut obj = serde_json::to_value(self).expect("сериализуется");
+        let mut obj = serde_json::to_value(self).expect("settings serialize");
         let (Some(o), Some(p)) = (obj.as_object_mut(), patch.as_object()) else {
-            return Err(vec![FieldError { field: String::new(), message: "ожидается объект".into() }]);
+            return Err(vec![FieldError { field: String::new(), message: "an object is expected".into() }]);
         };
         for (k, v) in p {
             if k == "version" {

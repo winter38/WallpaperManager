@@ -2,6 +2,7 @@
     import { invoke } from '@tauri-apps/api/core';
     import { open } from '@tauri-apps/plugin-dialog';
     import { num, dur, dateTime, normPath } from './format';
+    import { i18n } from './i18n.svelte';
     import type { FieldErrors, PatchFn, Settings, Source, Status } from './types';
 
     interface Props {
@@ -11,6 +12,8 @@
         patch: PatchFn;
     }
     let { settings, status, errors, patch }: Props = $props();
+
+    let t = $derived(i18n.t);
 
     let excludeText = $derived(settings.exclude.join('\n'));
 
@@ -24,15 +27,15 @@
         return (status.last_scan?.unavailable ?? []).some((p) => normPath(p) === key);
     }
 
-    function sourceState(src: Source): string {
-        if (!src.enabled) return 'выключен';
-        if (status.scanning) return 'сканируется';
-        if (isUnavailable(src.path)) return 'не подключён';
-        return 'подключён';
+    function sourceState(src: Source): 'off' | 'scanning' | 'offline' | 'online' {
+        if (!src.enabled) return 'off';
+        if (status.scanning) return 'scanning';
+        if (isUnavailable(src.path)) return 'offline';
+        return 'online';
     }
 
     async function addFolders() {
-        const picked = await open({ directory: true, multiple: true, title: 'Папки с картинками' });
+        const picked = await open({ directory: true, multiple: true, title: t.pickFolders });
         if (!picked) return;
         const list = Array.isArray(picked) ? picked : [picked];
         const have = new Set(settings.sources.map((s) => normPath(s.path)));
@@ -67,21 +70,21 @@
 
 <section class="card">
     <div class="row head">
-        <h2>Папки</h2>
-        <button class="primary" onclick={addFolders}>Добавить папку…</button>
+        <h2>{t.folders}</h2>
+        <button class="primary" onclick={addFolders}>{t.addFolder}</button>
     </div>
 
     {#if settings.sources.length === 0}
-        <p class="muted">Папок пока нет. Добавьте папку с картинками, и программа начнёт менять обои.</p>
+        <p class="muted">{t.noFolders}</p>
     {:else}
         <table>
             <thead>
                 <tr>
-                    <th>Путь</th>
-                    <th class="r">Файлов</th>
-                    <th>Состояние</th>
-                    <th>С подпапками</th>
-                    <th>Включён</th>
+                    <th>{t.colPath}</th>
+                    <th class="r">{t.colFiles}</th>
+                    <th>{t.colState}</th>
+                    <th>{t.colSubfolders}</th>
+                    <th>{t.colEnabled}</th>
                     <th></th>
                 </tr>
             </thead>
@@ -93,74 +96,73 @@
                             {#if errors[`sources.${i}.path`]}<div class="err">{errors[`sources.${i}.path`]}</div>{/if}
                         </td>
                         <td class="r num">{sourceFiles(src.path) != null ? num(sourceFiles(src.path)) : '—'}</td>
-                        <td class:bad-state={sourceState(src) === 'не подключён'}>{sourceState(src)}</td>
+                        <td class:bad-state={sourceState(src) === 'offline'}>{t.sourceStates[sourceState(src)]}</td>
                         <td><input type="checkbox" checked={src.recursive} onchange={(e) => updateSource(i, { recursive: e.currentTarget.checked })} /></td>
                         <td><input type="checkbox" checked={src.enabled} onchange={(e) => updateSource(i, { enabled: e.currentTarget.checked })} /></td>
-                        <td><button class="link" title="Убрать папку из списка. Файлы не удаляются." onclick={() => removeSource(i)}>убрать</button></td>
+                        <td><button class="link" title={t.removeFolder} onclick={() => removeSource(i)}>{t.remove}</button></td>
                     </tr>
                 {/each}
             </tbody>
         </table>
         <p class="muted small">
-            Убранная или выключенная папка сразу пропадает из индекса, без обхода. Файлы на диске не удаляются.
-            После добавления папки и изменения исключений обход запускается сам.
+            {t.foldersNote}
         </p>
     {/if}
 </section>
 
 <section class="card">
     <div class="row head">
-        <h2>Обход</h2>
-        <button onclick={rescan} disabled={!!status.scanning || settings.sources.length === 0}>Пересканировать</button>
+        <h2>{t.scan}</h2>
+        <button onclick={rescan} disabled={!!status.scanning || settings.sources.length === 0}>{t.rescan}</button>
     </div>
 
     {#if status.scanning}
         <div class="progress">
-            <div class="row"><span class="spinner"></span> Найдено {num(status.scanning.files)} файлов в {num(status.scanning.dirs)} папках</div>
+            <div class="row"><span class="spinner"></span> {t.found(num(status.scanning.files), num(status.scanning.dirs))}</div>
             <div class="mono muted current" title={status.scanning.current}>{status.scanning.current}</div>
         </div>
     {/if}
 
     <dl>
-        <dt>В индексе</dt>
-        <dd class="num">{num(status.files)} картинок в {num(status.folders)} папках</dd>
+        <dt>{t.inIndex}</dt>
+        <dd class="num">{t.indexSize(num(status.files), num(status.folders))}</dd>
         {#if status.last_scan}
-            <dt>Последний обход</dt>
+            <dt>{t.lastScan}</dt>
             <dd class="num">
-                {dateTime(status.last_scan.finished_ms)}, длился {dur(status.last_scan.elapsed_ms)}, просмотрено {num(status.last_scan.dirs)} папок
+                {t.lastScanInfo(dateTime(status.last_scan.finished_ms), dur(status.last_scan.elapsed_ms), num(status.last_scan.dirs))}
             </dd>
             {#if status.last_scan.unavailable.length}
-                <dt>Недоступны</dt>
+                <dt>{t.unavailable}</dt>
                 <dd class="mono">{status.last_scan.unavailable.join(', ')}</dd>
             {/if}
         {/if}
-        <dt>Показано в этом цикле</dt>
-        <dd class="num">{num(status.cycle_shown)} из {num(status.files)}</dd>
+        <dt>{t.shownInCycle}</dt>
+        <dd class="num">{t.shownOf(num(status.cycle_shown), num(status.files))}</dd>
         {#if status.extensions.length}
-            <dt>Форматы</dt>
+            <dt>{t.formats}</dt>
             <dd class="mono">{status.extensions.join(' ')}</dd>
         {/if}
     </dl>
 </section>
 
 <section class="card">
-    <h2>Исключения</h2>
+    <h2>{t.exclusions}</h2>
     <div class="field">
-        <label for="exclude">Пути и маски, по одному на строку</label>
+        <label for="exclude">{t.exclusionsLabel}</label>
         <textarea id="exclude" rows="4" class="mono" class:bad={errors.exclude} value={excludeText} onchange={saveExclude}
-            placeholder={'D:\\Фото\\Черновики\n*.tmp\nthumbs'}></textarea>
-        <span class="muted small">Полный путь исключает папку целиком, имя или маска с * исключают такие папки и файлы везде.</span>
+            placeholder={t.exclusionsExample}></textarea>
+        <span class="muted small">{t.exclusionsNote}</span>
         {#if errors.exclude}<span class="err">{errors.exclude}</span>{/if}
     </div>
     <label class="check">
         <input type="checkbox" checked={settings.skip_hidden} onchange={(e) => patch({ skip_hidden: e.currentTarget.checked })} />
-        Пропускать скрытые и системные файлы и папки
+        {t.skipHidden}
     </label>
     <div class="field inline">
-        <label for="minkb">Файлы меньше, КБ</label>
+        <label for="minkb">{t.minSize}</label>
         <input id="minkb" type="number" min="0" max="100000" value={settings.min_file_kb} class:bad={errors.min_file_kb}
             onchange={(e) => saveNumber('min_file_kb', e)} />
-        <span class="muted small">не попадают в индекс: это обычно миниатюры и значки</span>
+        <span class="muted small">{t.minSizeNote}</span>
         {#if errors.min_file_kb}<span class="err">{errors.min_file_kb}</span>{/if}
     </div>
 </section>
