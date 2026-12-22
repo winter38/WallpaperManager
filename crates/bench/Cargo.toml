@@ -1,0 +1,14 @@
+[package]
+name = "wpm-bench"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "wpm-bench"
+path = "src/main.rs"
+
+[dependencies]
+wpm-core.workspace = true
+rayon.workspace = true
+windows.workspace = true

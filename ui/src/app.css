@@ -1,0 +1,82 @@
+:root {
+    color-scheme: light dark;
+    --bg: #f6f6f4;
+    --panel: #ffffff;
+    --line: #e2e2de;
+    --text: #1d1d1b;
+    --muted: #6b6b66;
+    --accent: #2f6fdb;
+    --accent-text: #ffffff;
+    --danger: #c23b2a;
+    --warn-bg: #fff4d6;
+    --warn-text: #6d4c00;
+    --monitor: #e9eef8;
+    font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--text);
+    background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #1b1b1d;
+        --panel: #242427;
+        --line: #36363a;
+        --text: #ececea;
+        --muted: #9a9a95;
+        --accent: #5b92ee;
+        --danger: #ef6b5a;
+        --warn-bg: #3b3220;
+        --warn-text: #f3d48a;
+        --monitor: #2c3447;
+    }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+
+button {
+    font: inherit;
+    padding: 5px 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--text);
+    cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+button.link { border: none; background: none; padding: 2px 4px; color: var(--muted); }
+button.link:hover { color: var(--danger); }
+
+input, select, textarea {
+    font: inherit;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 4px 8px;
+}
+input[type='checkbox'] { padding: 0; }
+input.bad, textarea.bad { border-color: var(--danger); outline: 1px solid var(--danger); }
+
+.muted { color: var(--muted); }
+.err { color: var(--danger); font-size: 12px; }
+.mono { font-family: 'Cascadia Mono', Consolas, monospace; font-size: 12.5px; }
+.num { font-variant-numeric: tabular-nums; }
+
+section.card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+}
+section.card h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
+
+.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.field > label { font-weight: 500; }
+label.check { display: flex; align-items: center; gap: 8px; }

@@ -1,0 +1,28 @@
+# The app: tray, settings window, commands for the window. All the logic is in wpm-core.
+[package]
+name = "wallpaper-manager"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors = ["Winterwolf"]
+description = "Смена обоев Windows из больших коллекций картинок"
+
+[lib]
+name = "wallpaper_manager_lib"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+wpm-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tauri = { version = "2.12", features = ["tray-icon", "protocol-asset"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-dialog = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-notification = "2"

@@ -1,0 +1,15 @@
+# The core, with no dependency on Tauri. The package is named wpm-core because "core" is a built-in Rust crate.
+[package]
+name = "wpm-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rayon.workspace = true
+memmap2.workspace = true
+crc32fast.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+windows.workspace = true
